@@ -770,7 +770,7 @@ function renderPlayingTrack(t){
 }
 function pickNext(){const n=queue.length;if(n<2){nx=idx;return}if(shuf){do{nx=Math.floor(Math.random()*n)}while(nx===idx)}else nx=(idx+1)%n}
 // queue: full scrollable list (thumbnail + name), auto-scrolls to the current song
-let queueVisualKey='',queueCycleHeight=0,queueScrollPos=0,queueFrame=0,queueLastTime=0,qPause=0,queueCycleCount=0,queueTouching=false;
+let queueVisualKey='',queueCycleHeight=0,queueScrollPos=0,queueFrame=0,queueLastTime=0,qPause=0,queueCycleCount=0,queueTouching=false,queueMoreAt=0;
 const qrEl=$('#qrow');
 function visibleQueueRows(){
  const current=queue[idx];if(!current)return [];
@@ -779,7 +779,7 @@ function visibleQueueRows(){
 }
 function renderQ(keep){
  pickNext();const entries=visibleQueueRows(),q=qrEl;
- if(entries.length<2||idx<0){q.innerHTML='';q.style.display='none';queueVisualKey='';queueCycleHeight=0;return}
+ if(entries.length<2||idx<0){q.innerHTML='';q.style.display='none';queueVisualKey='';queueCycleHeight=0;if(idx>=0)startQueueScroll();return}
  q.style.display='block';const oldHeight=queueCycleHeight,oldOffset=oldHeight?q.scrollTop%oldHeight:q.scrollTop;
  const key=entries.map(({t,i})=>i+':'+t.id+':'+t.title).join('|');
  if(key!==queueVisualKey||!q.firstElementChild){
@@ -789,7 +789,7 @@ function renderQ(keep){
  }
  q.querySelectorAll('[data-q]').forEach(el=>el.classList.toggle('cur',+el.dataset.q===idx));
  queueCycleHeight=q.firstElementChild?.offsetHeight||0;
- if(queueCycleHeight<=q.clientHeight){for(const child of [...q.children].slice(1))child.hidden=true;q.scrollTop=0;queueScrollPos=0;return}
+ if(queueCycleHeight<=q.clientHeight){for(const child of [...q.children].slice(1))child.hidden=true;q.scrollTop=0;queueScrollPos=0;startQueueScroll();return}
  for(const child of [...q.children].slice(1))child.hidden=false;
  if(keep)queueScrollPos=Math.min(oldOffset,Math.max(0,queueCycleHeight-1));
  else{const cur=q.firstElementChild.querySelector('.cur');queueScrollPos=cur?Math.max(0,cur.offsetTop-12):0}
@@ -804,6 +804,7 @@ function queueScrollTick(now){
  queueFrame=0;
  if(document.hidden||!$('#sheet').classList.contains('open')){queueLastTime=0;return}
  queueFrame=requestAnimationFrame(queueScrollTick);
+ if((!queueCycleHeight||queueCycleHeight<=qrEl.clientHeight)&&Date.now()-queueMoreAt>12000&&queue[idx]&&!$('#mod').classList.contains('on')){queueMoreAt=Date.now();relatedFor(queue[idx],true)}
  if(!queueCycleHeight||queueCycleHeight<=qrEl.clientHeight||$('#mod').classList.contains('on')||queueTouching||Date.now()<qPause){queueScrollPos=qrEl.scrollTop;queueLastTime=0;return}
  if(!queueLastTime){queueLastTime=now;queueScrollPos=qrEl.scrollTop;return}
  const elapsed=Math.min(50,now-queueLastTime);queueLastTime=now;
@@ -828,8 +829,7 @@ async function relatedFor(t,more=false){
     const page=p.page,settled=await Promise.allSettled([artistCatalog(p.name,t,'popularity',page),artistSearch(p.name,page)]);
     if(settled.every(x=>x.status==='rejected')){p.failures++;return []}
     const rows=settled.flatMap(x=>x.status==='fulfilled'?x.value:[]).filter(x=>artistKeys(x).includes(normRec(p.name)));
-    const fresh=rows.filter(x=>!p.seen.has(x.id));rows.forEach(x=>p.seen.add(x.id));p.page++;p.failures=0;
-    if(page>0&&!fresh.length&&settled.every(x=>x.status==='fulfilled'))p.done=true;
+    const fresh=rows.filter(x=>!p.seen.has(x.id));rows.forEach(x=>p.seen.add(x.id));const complete=settled.every(x=>x.status==='fulfilled');if(complete||fresh.length){p.page++;p.failures=0}else if(++p.failures>=3){p.page++;p.failures=0}if(page>0&&!fresh.length&&complete)p.done=true;
     return fresh;
    }));
    if(queue!==list||!queue.includes(t))return;
@@ -905,7 +905,7 @@ function validFeatured(t){return !!(t.saavnId&&t.url&&/^https:\/\//i.test(t.url)
 function featuredRank(t,now=Date.now()){
  const date=releaseStamp(t),year=Number(t.releaseYear),currentYear=new Date(now).getFullYear();
  if(date)return date<=now&&now-date<=FEATURED_MAX_AGE?{tier:3,stamp:date}:null;
- if(Number.isInteger(year)&&year>=currentYear-1&&year<=currentYear)return {tier:2,stamp:Date.UTC(year,0,1)};
+ if(Number.isInteger(year)&&year>=1900){return year>=currentYear-1&&year<=currentYear?{tier:2,stamp:Date.UTC(year,0,1)}:null}
  // A provider's named new-release collection may contain undated songs. Keep these after dated releases, never invent dates.
  if(t.featuredSource==='new-release-playlist'||t.featuredSource==='latest-artist')return {tier:1,stamp:0};
  return null;
