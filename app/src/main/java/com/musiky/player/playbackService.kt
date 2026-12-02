@@ -1,6 +1,10 @@
 package com.musiky.player
 
 import android.app.PendingIntent
+import android.media.audiofx.Equalizer
+import android.media.audiofx.BassBoost
+import org.json.JSONObject
+import org.json.JSONArray
 import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
@@ -24,6 +28,39 @@ class PlaybackService : MediaSessionService() {
     private val handler = Handler(Looper.getMainLooper())
     private var sleepTask: Runnable? = null
 
+    private var eq: Equalizer? = null
+    private var bass: BassBoost? = null
+    private fun attachEffects(id: Int) {
+        runCatching { eq?.release() }; runCatching { bass?.release() }
+        eq = null; bass = null
+        if (id <= 0) { effectsState = "{}"; return }
+        eq = runCatching { Equalizer(0, id) }.getOrNull()
+        bass = runCatching { BassBoost(0, id) }.getOrNull()
+        applyEffects()
+    }
+    private fun applyEffects() {
+        val p = getSharedPreferences("audio_effects", MODE_PRIVATE)
+        val state = JSONObject()
+        runCatching { eq?.let { e ->
+            val range = e.bandLevelRange
+            val bands = JSONArray()
+            for (i in 0 until e.numberOfBands.toInt()) {
+                val level = p.getInt("band_$i", 0).coerceIn(range[0].toInt(), range[1].toInt())
+                e.setBandLevel(i.toShort(), level.toShort())
+                bands.put(JSONObject().put("hz", e.getCenterFreq(i.toShort()) / 1000)
+                    .put("value", e.getBandLevel(i.toShort()).toInt()))
+            }
+            e.enabled = p.getBoolean("eq", false)
+            state.put("eq", e.enabled).put("bands", bands).put("min", range[0].toInt()).put("max", range[1].toInt())
+        } }
+        runCatching { bass?.let { b ->
+            if (b.strengthSupported) b.setStrength(p.getInt("bass", 0).coerceIn(0, 1000).toShort())
+            b.enabled = p.getInt("bass", 0) > 0
+            state.put("bass", if (b.enabled) b.roundedStrength.toInt() else 0).put("bassAdjustable", b.strengthSupported)
+        } }
+        effectsState = state.toString()
+    }
+
     override fun onCreate() {
         super.onCreate()
         val player = ExoPlayer.Builder(this)
@@ -33,6 +70,7 @@ class PlaybackService : MediaSessionService() {
             .build()
         player.repeatMode = Player.REPEAT_MODE_ALL
         player.addListener(object : Player.Listener {
+            override fun onAudioSessionIdChanged(audioSessionId: Int) { attachEffects(audioSessionId) }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 if (mediaItem != null && reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
                     synchronized(playEvents) {
@@ -42,6 +80,7 @@ class PlaybackService : MediaSessionService() {
                 }
             }
         })
+        attachEffects(player.audioSessionId)
         val openApp = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -54,13 +93,24 @@ class PlaybackService : MediaSessionService() {
                     if (controller.packageName != packageName) return super.onConnect(session, controller)
                     return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                         .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
-                            .add(SLEEP_COMMAND).build())
+                            .add(SLEEP_COMMAND).add(EFFECTS_COMMAND).build())
                         .build()
                 }
                 override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo,
                     customCommand: SessionCommand, args: Bundle): ListenableFuture<SessionResult> {
-                    if (controller.packageName != packageName || customCommand.customAction != SLEEP_COMMAND.customAction)
-                        return super.onCustomCommand(session, controller, customCommand, args)
+                    if (controller.packageName != packageName) return super.onCustomCommand(session, controller, customCommand, args)
+                    if (customCommand.customAction == EFFECTS_COMMAND.customAction) {
+                        val p = getSharedPreferences("audio_effects", MODE_PRIVATE).edit()
+                        when (args.getString("kind")) {
+                            "eq" -> p.putBoolean("eq", args.getInt("value") != 0)
+                            "band" -> p.putInt("band_" + args.getInt("band"), args.getInt("value"))
+                            "bass" -> p.putInt("bass", args.getInt("value").coerceIn(0, 1000))
+                        }
+                        p.apply()
+                        applyEffects()
+                        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                    }
+                    if (customCommand.customAction != SLEEP_COMMAND.customAction) return super.onCustomCommand(session, controller, customCommand, args)
                     sleepTask?.let(handler::removeCallbacks)
                     sleepTask = null
                     val delay = args.getLong("delay")
@@ -81,6 +131,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        runCatching { eq?.release() }; runCatching { bass?.release() }; effectsState = "{}"
         mediaSession?.let {
             it.player.release()
             it.release()
@@ -91,6 +142,8 @@ class PlaybackService : MediaSessionService() {
 
     companion object {
         var queueToken = ""
+        @Volatile var effectsState = "{}"
+        val EFFECTS_COMMAND = SessionCommand("com.musiky.player.AUDIO_EFFECTS", Bundle.EMPTY)
         val SLEEP_COMMAND = SessionCommand("com.musiky.player.SLEEP_TIMER", Bundle.EMPTY)
         private val playEvents = java.util.ArrayDeque<String>()
         fun drainPlayEvents(): List<String> = synchronized(playEvents) {
