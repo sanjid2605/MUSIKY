@@ -433,6 +433,15 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        // Remove only the app's offline copy. The original device audio is never deleted.
+        @JavascriptInterface fun removeDownload(id: String, key: String) = withController { c ->
+            if (c.currentMediaItem?.mediaId == id) c.pause()
+            for (i in c.mediaItemCount - 1 downTo 0) {
+                if (c.getMediaItemAt(i).mediaId == id) c.removeMediaItem(i)
+            }
+            if (key.isNotBlank()) runCatching { localFile(key).delete() }
+        }
+
         @JavascriptInterface fun select(id: String) = withController { c ->
             val index = (0 until c.mediaItemCount).firstOrNull { c.getMediaItemAt(it).mediaId == id }
             if (index != null) {
