@@ -211,6 +211,25 @@ html[data-theme=white] .sortbar select{background:rgba(0,0,0,.05);color:var(--tx
 html,body{overflow-x:hidden;overscroll-behavior-x:none}.pg.on,.it,.blob{animation:none!important}#sheet{transition:transform .22s ease-out}body::after{box-shadow:inset 0 0 0 1px var(--bd)}#bgart{filter:blur(28px) brightness(.52);transition:none;will-change:auto}.blob{display:none}.car{scroll-behavior:auto;overscroll-behavior-x:contain}.it:active{transform:none}#mod.tour-overlay{align-items:center;padding:calc(env(safe-area-inset-top) + 12px) 12px calc(env(safe-area-inset-bottom) + 12px);box-sizing:border-box}#mod.tour-overlay #box{width:100%;max-width:520px;height:100%;max-height:100%;min-height:0;display:flex;flex-direction:column;overflow:hidden;border-radius:24px;padding:16px;box-sizing:border-box}#mod.tour-overlay #box>.mh,#mod.tour-overlay .tour-controls,#mod.tour-overlay .tour-dots,#mod.tour-overlay .tour-hint{flex:none}#mod.tour-overlay .tour-wrap{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}#mod.tour-overlay .tour-controls{margin-top:10px}#mod.tour-overlay .tour-screen{max-width:310px}#mod.tour-overlay .tour-copy h3{font-size:20px}#mod.tour-overlay .tour-dots{margin:5px 0}#mod.tour-overlay .tour-nav-btn{width:116px;padding:10px 12px}#box .eq-searchbar{display:flex;align-items:center;gap:10px;border:1px solid var(--bd);border-radius:14px;background:rgba(125,125,125,.10);padding:0 12px;height:46px;margin:0 0 14px;color:var(--dim)}#box .eq-searchbar input{appearance:none;-webkit-appearance:none;flex:1;min-width:0;width:auto;border:0;outline:0;background:transparent;color:var(--tx);font:inherit;font-size:15px;padding:10px 0;margin:0}#eq-search::-webkit-search-cancel-button{appearance:none;-webkit-appearance:none;display:none}.eq-player .eq-remove{align-self:flex-start;padding:4px;color:var(--dim)}[hidden]{display:none!important}.home-section{min-width:0}.section-refresh{margin-left:auto}.history-note{font-size:12px;color:var(--dim)}
 #mini.glass,nav.glass{background:linear-gradient(135deg,hsl(var(--h) calc(40% * var(--sm)) 15%),#141419);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);opacity:1}html[data-theme=white] #mini.glass,html[data-theme=white] nav.glass{background:#f5f5f7;color:#111}html[data-theme=black] #mini.glass,html[data-theme=black] nav.glass{background:#121212}#box .playlist-name-field{box-sizing:border-box;display:flex;align-items:center;gap:10px;border:1px solid var(--bd);border-radius:14px;padding:0 12px;background:rgba(125,125,125,.1);margin:16px 0}#box .playlist-name-field input{appearance:none;-webkit-appearance:none;background:transparent;color:var(--tx);border:none;outline:none;font:inherit;min-width:0;margin:0;padding:14px 0}#box .playlist-name-field:focus-within{border-color:var(--ac)}.playlist-dialog-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:15px}.playlist-dialog-actions button{padding:12px 20px;border-radius:22px}.search-kinds{display:flex;gap:7px;padding:0 0 12px}.search-kinds button{color:var(--tx);background:rgba(125,125,125,.1);border:1px solid var(--bd);border-radius:999px;padding:7px 14px;font-weight:600}.search-kinds button.on{background:var(--ac);color:var(--onac);border-color:var(--ac)}.artist-result .c{border-radius:50%}.section-refresh[aria-busy=true] svg{animation:spin .85s linear infinite}
 #qrow{scroll-behavior:auto;overflow-anchor:none;overscroll-behavior-y:contain}#qrow .qc{height:42px;box-sizing:border-box;flex-shrink:0}#qrow .qc .c{flex:0 0 34px}#qrow .qc .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#qrow .queue-cycle{display:block}#qrow .qc .m{min-width:0}
+
+/* Artist browsing is its own layer, not a disposable player modal. */
+#artist-page{position:fixed;inset:0;z-index:26;display:none;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.48);overflow:hidden;overscroll-behavior:none}
+#artist-page.on{display:flex}
+#artist-panel{box-sizing:border-box;width:100%;max-width:560px;height:86vh;max-height:100%;display:flex;flex-direction:column;min-height:0;border:1px solid var(--bd);border-radius:24px 24px 0 0;padding:14px 16px 0;background:linear-gradient(160deg,hsl(var(--h) calc(65% * var(--sm)) 13%),#08080b 65%);color:var(--tx);overflow:hidden;box-shadow:0 -12px 44px #0005}
+html[data-theme=black] #artist-panel{background:#101010}
+html[data-theme=white] #artist-panel{background:#f4f4f7}
+#artist-header{flex:none}#artist-profile{display:flex;gap:14px;align-items:center;margin:9px 0 12px}
+#artist-portrait{width:76px;height:76px;border-radius:50%;flex:none;display:flex;justify-content:center;align-items:center;overflow:hidden;background:rgba(125,125,125,.13);color:var(--ac)}
+#artist-portrait img{width:100%;height:100%;object-fit:cover}
+#artist-profile .m{flex:1;min-width:0}#artist-name{font-size:20px;overflow-wrap:anywhere;margin:0 0 6px}
+#artist-actions{display:flex;gap:10px;margin:10px 0 12px}#artist-actions .tb{flex:1;display:flex;align-items:center;justify-content:center;gap:8px}
+#artist-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior-y:contain;touch-action:pan-y;padding:0 0 calc(env(safe-area-inset-bottom) + 16px);overflow-anchor:none}
+#artist-list .it{min-height:62px;gap:8px}#artist-list .m{min-width:0;flex:1}#artist-list .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#artist-status{padding:12px 4px 20px;text-align:center;font-size:12px;color:var(--dim);line-height:1.4}
+html.artist-browsing #mini{z-index:28;bottom:calc(env(safe-area-inset-bottom) + 12px)}
+html.artist-browsing.mini-visible #artist-scroll{padding-bottom:calc(env(safe-area-inset-bottom) + 94px)}
+#box,#srch,#mod{overscroll-behavior-y:contain}
+html.musiky-scroll-locked{overflow-y:hidden}
 </style></head>
 <body>
 <div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div id="bgart"></div>
@@ -229,6 +248,7 @@ html,body{overflow-x:hidden;overscroll-behavior-x:none}.pg.on,.it,.blob{animatio
 </div></div>
 <div id="srch"><div class="sw"><div class="sbar glass"><input id="q" type="search" placeholder="Search artist or song" autocomplete="off"><button class="ib" id="sx" data-i="x" aria-label="Clear search"></button></div><div class="search-tabs" id="search-tabs" role="tablist"><button role="tab" data-search-tab="online" class="on" aria-selected="true">Online</button><button role="tab" data-search-tab="offline" aria-selected="false">Offline</button></div><div class="search-kinds" id="search-kinds" role="tablist"><button class="on" role="tab" data-kind="all" aria-selected="true">All</button><button role="tab" data-kind="songs" aria-selected="false">Songs</button><button role="tab" data-kind="artists" aria-selected="false">Artists</button></div><div id="sres"></div></div></div>
 <div id="toast" class="glass"></div>
+<div id="artist-page" aria-label="Artist profile"><section id="artist-panel" role="dialog" aria-label="Artist songs"><div id="artist-header"><div class="mh"><span class="fa">Artist</span><button class="ib" id="artist-close" aria-label="Close artist page"></button></div><div id="artist-profile"><div id="artist-portrait"></div><div class="m"><h3 id="artist-name"></h3><div class="fa" id="artist-count"></div></div></div><div id="artist-actions"><button class="tb" id="artist-follow">Follow</button><button class="tb pill-choice on" id="artist-playall">Play all</button></div></div><div id="artist-scroll"><div id="artist-list"></div><div id="artist-status" role="status"></div></div></section></div>
 <div id="mini" class="glass"><div class="c" id="mc"></div><div class="m"><div class="n" id="mn"></div><div class="a" id="ma"></div></div><button class="ib" id="mpp"></button></div>
 <nav class="glass">
  <button id="n-home" class="on"><span data-i="home"></span>Home</button>
@@ -365,10 +385,33 @@ let pageTrail=[];let activePage='home';let backGoing=false;
 function go(p){if(p!==activePage){if(!backGoing)pageTrail.push(activePage);if(pageTrail.length>50)pageTrail.shift();activePage=p}['home','pl','my','settings'].forEach(x=>{$('#pg-'+x).classList.toggle('on',x===p);$('#n-'+x).classList.toggle('on',x===p)});$('#sbtn').style.display=p==='settings'?'none':'';scrollTo(0,0);if(p==='pl')renderPl();if(p==='home'){renderHomeCars();loadRecs();loadTrend()}if(p==='settings')renderSettings()}
 ['home','pl','my','settings'].forEach(p=>$('#n-'+p).onclick=()=>{if(p==='pl')curPl=null;go(p)});
 const openSheet=()=>{$('#sheet').classList.add('open');renderQ();if(queue[idx])relatedFor(queue[idx],true)};
-$('#min').onclick=()=>$('#sheet').classList.remove('open');
+$('#min').onclick=()=>{$('#sheet').classList.remove('open');refreshArtistDownloads()};
 $('#mini').onclick=e=>{if(!e.target.closest('#mpp'))openSheet()};
 let modalBack=null;function mod(h,bind){$('#mod').classList.remove('tour-overlay');modalBack=null;$('#box').onclick=null;$('#box').innerHTML=h;$('#box').scrollTop=0;$('#mod').classList.add('on');bind&&bind()}
 const closeMod=()=>{modalBack=null;$('#mod').classList.remove('on','tour-overlay')};
+function syncOverlayLock(){
+ const html=document.documentElement,open=$('#mod').classList.contains('on')||$('#sheet').classList.contains('open')||$('#srch').classList.contains('on')||$('#artist-page').classList.contains('on');
+ html.classList.toggle('musiky-scroll-locked',open);html.classList.toggle('mini-visible',$('#mini').classList.contains('on'));
+}
+const overlayObserver=new MutationObserver(syncOverlayLock);
+for(const id of ['mod','sheet','srch','artist-page','mini'])overlayObserver.observe($('#'+id),{attributes:true,attributeFilter:['class']});
+syncOverlayLock();
+// Stop vertical touch chaining at the active overlay's boundary on older Android WebViews.
+let overlayTouch=null;
+function topOverlay(){return $('#mod').classList.contains('on')?$('#mod'):$('#sheet').classList.contains('open')?$('#sheet'):$('#artist-page').classList.contains('on')?$('#artist-page'):$('#srch').classList.contains('on')?$('#srch'):null}
+document.addEventListener('touchstart',e=>{if(e.touches.length===1&&topOverlay())overlayTouch={x:e.touches[0].clientX,y:e.touches[0].clientY};else overlayTouch=null},{passive:true,capture:true});
+document.addEventListener('touchmove',e=>{
+ const root=topOverlay();if(!root||!overlayTouch||e.touches.length!==1)return;
+ const p=e.touches[0],dy=p.clientY-overlayTouch.y,dx=p.clientX-overlayTouch.x;overlayTouch={x:p.clientX,y:p.clientY};
+ if(Math.abs(dy)<=Math.abs(dx)||e.target.closest('input[type=range]'))return;
+ let el=e.target instanceof Element?e.target:null;while(el&&root.contains(el)){
+   const style=getComputedStyle(el);if(/auto|scroll/.test(style.overflowY)&&el.scrollHeight>el.clientHeight+2&&((dy>0&&el.scrollTop>0)||(dy<0&&el.scrollTop+el.clientHeight<el.scrollHeight-1)))return;
+   if(el===root)break;el=el.parentElement
+ }
+ if(e.cancelable)e.preventDefault();
+},{passive:false,capture:true});
+document.addEventListener('touchend',()=>overlayTouch=null,{passive:true,capture:true});
+document.addEventListener('touchcancel',()=>overlayTouch=null,{passive:true,capture:true});
 $('#mod').onclick=e=>{if(e.target.id==='mod')closeMod()};
 // rows
 // home carousels: Trending, Your favorites (most played), You might like
@@ -552,13 +595,13 @@ function songMenu(id){
 }
 const downloadJobs=new Set();
 async function saveRes(id,b){
- if(lib.some(x=>x.id===id)){if(b){b.innerHTML=ic('downloaded',22);b.classList.add('saved-download')}toast('Already Downloaded');return}
+ if(lib.some(x=>x.id===id)){if(b){b.innerHTML=ic('downloaded',22);b.classList.add('saved-download')}refreshArtistDownloads();toast('Already Downloaded');return}
  const t=findSong(id);if(!t){toast('Song unavailable');return}if(downloadJobs.has(id)){toast('Download in progress');return}
  downloadJobs.add(id);if(b)b.innerHTML='…';toast('Downloading…');
  try{if(t.ia&&!t.url)await resolveIA(t);const response=await fetch(t.url);if(!response.ok)throw Error('Download failed');const bl=await response.blob();if(!bl.size)throw Error('Empty audio');const o={...metadata(t),blob:bl,dateAdded:Date.now(),folderPath:''};
   try{if(t.art){const a=await fetch(t.art);if(a.ok)o.artBlob=await a.blob()}}catch(e){}
   await dbPutDownload(o);if(!lib.some(x=>x.id===id))lib.push(o);
-  if(b){b.innerHTML=ic('downloaded',22);b.classList.add('saved-download')}toast('Downloaded to My songs');renderHome();renderPl();if(queue[idx]?.id===id)syncDownloadButton(queue[idx]);
+  if(b){b.innerHTML=ic('downloaded',22);b.classList.add('saved-download')}toast('Downloaded to My songs');renderHome();renderPl();refreshArtistDownloads();if(queue[idx]?.id===id)syncDownloadButton(queue[idx]);
  }catch(e){if(b)b.innerHTML=ic('dl',22);toast('Download failed')}finally{downloadJobs.delete(id)}
 }
 
@@ -715,9 +758,9 @@ function resetSearch(){clearTimeout(sT);searchEpoch++;$('#q').value='';results=[
 function queueSearch(){syncSearchClear();clearTimeout(sT);searchEpoch++;results=[];searchArtists=[];busy=false;artistBusy=false;artistError=false;homeMsg='';homeNote='';lastOnlineQuery='';const q=$('#q').value.trim();if(q&&searchTab==='online'){busy=true;artistBusy=true;sT=setTimeout(search,250)}renderSearch()}
 $('#q').addEventListener('input',queueSearch);
 $('#q').addEventListener('keydown',e=>{if(e.key==='Enter'){clearTimeout(sT);if(searchTab==='online')search();e.target.blur()}});
-function normalizeArtist(x){const name=String(x?.name||x?.title||'').trim();return name?{name,id:String(x.id||x.artistId||''),art:pickUrl(x.image)||pickUrl(x.images)||''}:null}
+function normalizeArtist(x){const name=String(x?.name||x?.title||'').trim();return name?{name,id:String(x.id||x.artistId||''),art:artistImage(x.image)||artistImage(x.images)||artistImage(x.artwork)||''}:null}
 function matchedArtistNames(tracks,q){const key=normRec(q);return tracks.flatMap(t=>artistNames(t).filter(n=>normRec(n).includes(key)).map(name=>({name,id:t.artistRefs?.find(x=>normRec(x.name)===normRec(name))?.id||'',art:''})))}
-function mergeArtistResults(list){const by=new Map();for(const a of list.filter(Boolean)){const k=normRec(a.name);if(!k)continue;const old=by.get(k);if(!old||(!old.id&&a.id))by.set(k,a)}return [...by.values()]}
+function mergeArtistResults(list){const by=new Map();for(const a of list.filter(Boolean)){const k=normRec(a.name);if(!k)continue;const old=by.get(k);if(!old)by.set(k,a);else if(!old.id||!a.id||old.id===a.id)by.set(k,{...old,...a,id:old.id||a.id,art:old.art||a.art})}return [...by.values()]}
 async function search(){const q=$('#q').value.trim();if(!q||searchTab!=='online')return;const epoch=++searchEpoch;busy=true;artistBusy=true;artistError=false;homeMsg='';renderSearch();const valid=()=>epoch===searchEpoch&&$('#q').value.trim()===q&&searchTab==='online';
  await Promise.all([saavnSearch(q,30).then(list=>{if(!valid())return;results=list;searchArtists=mergeArtistResults([...searchArtists,...matchedArtistNames(list,q)]);homeMsg=list.length?'':'No songs found.'}).catch(()=>{if(valid()){results=[];homeMsg='Music service unavailable. Try again.'}}).finally(()=>{if(valid()){busy=false;renderSearch()}}),
  saavnJson('/api/search/artists?query='+encodeURIComponent(q)+'&limit=20').then(j=>{if(valid())searchArtists=mergeArtistResults([...providerList(j).map(normalizeArtist),...searchArtists])}).catch(()=>{if(valid())artistError=true}).finally(()=>{if(valid()){artistBusy=false;renderSearch()}})]);
@@ -896,7 +939,7 @@ function sync(){
  const p=document.querySelector(`#lyr p[data-l="${c}"]`);
  if(p){p.classList.add('cur');const b=$('#lyr');b.scrollTop=p.offsetTop-b.clientHeight/2+p.offsetHeight/2}
 }
-const findSong=id=>lib.find(x=>x.id===id)||results.find(x=>x.id===id)||trend.find(x=>x.id===id)||recs.find(x=>x.id===id)||favs.find(x=>x.id===id)||historyItems.find(x=>x.id===id)||favoriteTracks[id]||discoveryTracks.find(x=>x.id===id)||queue.find(x=>x.id===id)||Object.values(pls).flat().map(v=>typeof v==='string'?lib.find(x=>x.id===v):v).find(x=>x&&x.id===id);
+const findSong=id=>lib.find(x=>x.id===id)||results.find(x=>x.id===id)||trend.find(x=>x.id===id)||recs.find(x=>x.id===id)||favs.find(x=>x.id===id)||historyItems.find(x=>x.id===id)||favoriteTracks[id]||discoveryTracks.find(x=>x.id===id)||artistPageTrack(id)||queue.find(x=>x.id===id)||Object.values(pls).flat().map(v=>typeof v==='string'?lib.find(x=>x.id===v):v).find(x=>x&&x.id===id);
 const onAct=t=>btn('p',t.id,'play',20)+btn('save',t.id,lib.some(x=>x.id===t.id)?'downloaded':'dl',22)+btn('addpl',t.id,'plus',20);
 const FEATURED_MAX_AGE=365*86400000;
 let featuredCheckedAt=0,featuredLoaded=false,featuredRetryTimer=null,featuredRetryCount=0,featuredStatus='';
@@ -991,7 +1034,7 @@ $('#sbtn').onclick=openSearch;$('#sx').onclick=()=>{$('#q').value='';queueSearch
 $('#search-kinds').onclick=e=>{const b=e.target.closest('[data-kind]');if(b){searchKind=b.dataset.kind;renderSearch()}};
 $('#search-tabs').onclick=e=>{const b=e.target.closest('[data-search-tab]');if(!b||b.dataset.searchTab===searchTab)return;clearTimeout(sT);searchEpoch++;busy=false;searchTab=b.dataset.searchTab;renderSearch();if(searchTab==='online'&&$('#q').value.trim()&&lastOnlineQuery!==$('#q').value.trim())search()};
 $('#srch').onclick=e=>{
- const artist=e.target.closest('[data-search-artist]');if(artist){const offline=searchTab==='offline',list=offline?mergeArtistResults(matchedArtistNames(locM,$('#q').value.trim())):searchArtists,a=list[+artist.dataset.searchArtist];if(a){$('#q').blur();if(offline)openTrackList(a.name,lib.filter(t=>artistKeys(t).includes(normRec(a.name))));else artistPage(a.name,a.id)}return}
+ const artist=e.target.closest('[data-search-artist]');if(artist){const offline=searchTab==='offline',list=offline?mergeArtistResults(matchedArtistNames(locM,$('#q').value.trim())):searchArtists,a=list[+artist.dataset.searchArtist];if(a){$('#q').blur();if(offline)artistPage(a.name,a.id,a.art,true);else artistPage(a.name,a.id,a.art)}return}
  const b=e.target.closest('[data-a]');
  if(b){const a=b.dataset.a;if(a==='save')saveRes(b.dataset.id,b);else if(a==='addpl')addToPl(b.dataset.id);else if(a==='p')b.closest('.it').click();return}
  const it=e.target.closest('.it[data-ctx]');if(it){queue=ctxList(it.dataset.ctx).slice();play(+it.dataset.i);openSheet()}
@@ -1070,20 +1113,127 @@ function showTour(step,first=false,direction=1){
  })
 }
 
-const artistCache=new Map();let discoveryId=0;
-function artistPage(name,providerId=''){const key=name.trim().toLowerCase();const state=artistCache.get(key)||{list:[],page:0,done:false};artistCache.set(key,state);const req=++discoveryId;
- const draw=()=>{const isFollowed=followed.some(a=>a.toLowerCase()===key),local=lib.filter(t=>String(t.artist).toLowerCase().split(/,\s*/).includes(key)),songs=[...local,...state.list].filter((t,i,a)=>a.findIndex(x=>x.id===t.id)===i);
- mod('<div class="mh"><h4>'+esc(name)+'</h4><button class="ib" id="mx">'+ic('x',20)+'</button></div><button class="tb" id="follow">'+(isFollowed?'Following ✓':'Follow')+'</button><div class="fa">Songs available from your library and the current music provider</div><button class="mi" id="artist-play">Play all</button><div id="artist-list">'+songs.map((t,i)=>'<div class="it" data-discovery="'+i+'">'+thumb(t)+'<div class="m"><div class="n">'+esc(t.title)+'</div><div class="a">'+esc(t.artist)+'</div></div>'+ic('play',18)+'</div>').join('')+'</div>'+(!state.done?'<button class="mi" id="artist-more">Load more songs</button>':'<div class="fa">No more results from provider.</div>'),()=>{$('#mx').onclick=()=>{discoveryId++;closeMod()};$('#follow').onclick=()=>{const i=followed.findIndex(a=>a.toLowerCase()===key);if(i>=0)followed.splice(i,1);else followed.push(name);LS.set('musiky_followed',JSON.stringify(followed));renderHome();draw()};$('#artist-play').onclick=()=>{if(songs.length){queue=songs.slice();play(0);closeMod();openSheet()}};$('#artist-list').onclick=e=>{const row=e.target.closest('[data-discovery]');if(row){queue=songs.slice();play(+row.dataset.discovery);closeMod();openSheet()}};if($('#artist-more'))$('#artist-more').onclick=load});};
- async function load(){if(state.loading||state.done)return;state.loading=true;const b=$('#artist-more');if(b){b.disabled=true;b.textContent='Loading…'}try{const source=providerId?{artistRefs:[{name,id:providerId}]}:null;let list=await artistCatalog(name,source,'popularity',state.page).catch(()=>[]);if(!list.length)list=await saavnSearchPage(name,30,state.page);state.page++;const match=list.filter(t=>artistKeys(t).includes(normRec(name)));const before=state.list.length;for(const t of match)if(!state.list.some(x=>x.id===t.id))state.list.push(t);state.done=!list.length||(state.page>1&&state.list.length===before)}catch(e){toast('Artist search unavailable. Try again.')}finally{state.loading=false;if(req===discoveryId&&$('#mod').classList.contains('on')&&$('#artist-list'))draw()}}
- draw();if(state.page===0)load();
+const artistCache=new Map();let discoveryId=0,activeArtist=null,artistViewSerial=0;
+const artistOverlay=$('#artist-page'),artistScroll=$('#artist-scroll'),artistList=$('#artist-list');
+function artistPageTrack(id){return activeArtist?.songs.find(x=>x.id===id)}
+function artistImage(v){
+ if(Array.isArray(v)){for(const x of v.slice().sort((a,b)=>(parseInt(b?.quality)||0)-(parseInt(a?.quality)||0))){const art=artistImage(x);if(art)return art}return ''}
+ const raw=typeof v==='string'?v:v?.url||v?.link||'';try{const u=new URL(raw);return u.protocol==='https:'&&!u.username&&!u.password?u.href:''}catch(e){return ''}
 }
+function portrait(view){if(activeArtist!==view)return;const box=$('#artist-portrait'),url=view.state.art||'';if(box.dataset.url===url&&box.children.length)return;box.dataset.url=url;box.innerHTML=ic('person',36);
+ if(url){const img=new Image();img.alt='';img.referrerPolicy='no-referrer';img.onload=()=>{if(activeArtist===view&&box.dataset.url===url)box.replaceChildren(img)};img.onerror=()=>{};img.src=url}
+}
+function refreshArtistDownloads(){if(!activeArtist)return;artistList.querySelectorAll('[data-a="save"]').forEach(b=>{const downloaded=lib.some(x=>x.id===b.dataset.id);const shown=b.classList.contains('saved-download');if(downloaded===shown)return;b.classList.toggle('saved-download',downloaded);b.setAttribute('aria-label',downloaded?'Available offline':'Download');b.innerHTML=ic(downloaded?'downloaded':'dl',22)})}
+function artistSongs(view){
+ const local=lib.filter(t=>artistKeys(t).includes(view.key)),by=new Map();
+ for(const t of [...(view.offline?[]:view.state.list),...local])by.set(t.id,t);
+ const ordered=[];for(const t of view.songs||[]){if(by.has(t.id)){ordered.push(by.get(t.id));by.delete(t.id)}}
+ return [...ordered,...by.values()]
+}
+function renderArtistPage(view){
+ if(activeArtist!==view)return;
+ view.songs=artistSongs(view);const state=view.state;
+ $('#artist-name').textContent=view.name;$('#artist-count').textContent=view.songs.length+' songs'+(!state.done&&!view.offline?' found':'');
+ const follow=followed.some(a=>normRec(a)===view.key),f=$('#artist-follow');f.textContent=follow?'Following ✓':'Follow';f.classList.toggle('on',follow);
+ $('#artist-playall').disabled=!view.songs.length;portrait(view);
+ const existing=new Map([...artistList.children].map(el=>[el.dataset.id,el]));
+ // Keep existing rows in place and append newly fetched rows without resetting scroll.
+ const existingIds=[...existing.keys()],desired=view.songs.map(t=>t.id);
+ let restoreScroll=null;if(existingIds.some((id,i)=>id!==desired[i])){restoreScroll=artistScroll.scrollTop;artistList.replaceChildren();existing.clear()}
+ const fragment=document.createDocumentFragment();
+ view.songs.forEach((t,i)=>{
+  let el=existing.get(t.id);
+  if(!el){el=document.createElement('div');el.className='it';el.dataset.id=t.id;el.dataset.artistSong=t.id;el.dataset.artSource=t.art||'';
+   el.innerHTML=thumb(t)+'<div class="m"><div class="n">'+esc(t.title)+'</div><div class="a">'+esc(t.artist||view.name)+'</div></div><div class="acts">'+btn('artist-play',t.id,'play',20)+btn('save',t.id,lib.some(x=>x.id===t.id)?'downloaded':'dl',22)+btn('addpl',t.id,'plus',20)+'</div>';fragment.appendChild(el)}
+  else if(t.art&&el.dataset.artSource!==t.art){el.dataset.artSource=t.art;const artEl=el.querySelector('[data-art-id]');if(artEl){const tmp=document.createElement('div');tmp.innerHTML=thumb(t);artEl.replaceWith(tmp.firstElementChild)}}
+ });
+ artistList.appendChild(fragment);if(restoreScroll!==null)artistScroll.scrollTop=restoreScroll;refreshArtistDownloads();mark();
+ $('#artist-status').textContent=view.offline?(view.songs.length?'':'No matching offline songs.'):(state.done?(view.songs.length?'':'No available songs found.'):state.error?'Connection interrupted. Reconnecting automatically…':'Finding more songs…');
+}
+function closeArtistPage(restore=true){
+ const view=activeArtist;if(!view)return;clearTimeout(view.retryTimer);activeArtist=null;artistViewSerial++;artistOverlay.classList.remove('on');document.documentElement.classList.remove('artist-browsing');syncOverlayLock();
+ if(restore&&view.fromPlayer&&queue[idx]&&!$('#sheet').classList.contains('open'))openSheet()
+}
+async function getArtistIdentity(view){
+ const st=view.state;if(view.offline)return;
+ if(!st.id||!st.art){
+  try{const data=await cachedMusic('artist-id:'+view.key,()=>saavnJson('/api/search/artists?query='+encodeURIComponent(view.name)+'&limit=12'));const hit=providerList(data).find(x=>normRec(x.name||x.title)===view.key&&(!st.id||String(x.id)===String(st.id)));
+   if(hit){st.id=st.id||String(hit.id||'');st.art=st.art||artistImage(hit.image||hit.images||hit.artwork)} }catch(e){}
+ }
+ if(st.id&&!st.art){
+  try{let j;try{j=await saavnJson('/api/artists/'+encodeURIComponent(st.id))}catch(e){j=await saavnJson('/api/artists?id='+encodeURIComponent(st.id))}const info=j?.data?.artist||j?.data||j;const valid=info&&(!info.id||String(info.id)===String(st.id))&&(!info.name||normRec(info.name)===view.key);if(valid)st.art=artistImage(info.image||info.images||info.artwork||info.more_info?.image)}catch(e){}
+ }
+ if(activeArtist===view)portrait(view)
+}
+const waitArtist=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function loadArtistPages(view){
+ const st=view.state;if(view.offline||st.done||st.loading)return;st.loading=true;st.error=false;
+ try{
+  while(activeArtist===view&&!st.done){
+   if(document.hidden){await waitArtist(1000);continue}
+   let list;
+   try{
+    if(st.mode==='catalog'&&st.id){
+     const j=await saavnJson('/api/artists/'+encodeURIComponent(st.id)+'/songs?page='+st.page+'&sortBy=popularity&sortOrder=desc');list=providerList(j).map(mapSaavn).filter(t=>t.url);
+     // Some providers start page numbering at one.
+     if(st.page===0&&!list.length){st.page=1;continue}
+     if(!list.length&&!st.catalogFound){st.mode='search';st.page=0;st.stalls=0;continue}
+     if(list.length)st.catalogFound=true;
+    }else{
+     st.mode='search';list=await saavnSearchPage(view.name,40,st.page);
+     if(st.page===0&&!list.length){st.page=1;continue}
+    }
+    st.failures=0;st.error=false;view.autoRetries=0;
+   }catch(e){
+    if(st.mode==='catalog'&&!st.catalogFound){st.mode='search';st.page=0;st.stalls=0;continue}
+    st.failures++;if(st.failures>=3){st.error=true;renderArtistPage(view);if(activeArtist===view&&view.autoRetries<3){const delay=[5000,12000,30000][view.autoRetries++];clearTimeout(view.retryTimer);view.retryTimer=setTimeout(()=>{if(activeArtist===view){st.failures=0;loadArtistPages(view)}},delay)}break}await waitArtist(st.failures*1200);continue
+   }
+   if(activeArtist!==view)break;
+   const matches=list.filter(t=>artistKeys(t).includes(view.key)||(st.id&&t.artistRefs?.some(a=>String(a.id)===String(st.id))));
+   const before=st.list.length,known=new Set(st.list.map(t=>t.id));
+   for(const t of matches){if(!known.has(t.id)){known.add(t.id);st.list.push(t)}}
+   st.stalls=st.list.length===before?st.stalls+1:0;st.page++;
+   // Stop only at an exhausted or repeating provider response, not at a fixed song count.
+   if(!list.length||st.stalls>=3)st.done=true;
+   renderArtistPage(view);
+   // Artist catalog entries can omit artwork. Resolve only exact song IDs, never substitute an unrelated artist image.
+   const missing=matches.filter(t=>!t.art&&t.saavnId&&!st.artChecked.has(t.saavnId)).slice(0,10);
+   if(missing.length){missing.forEach(t=>st.artChecked.add(t.saavnId));try{const ids=missing.map(t=>String(t.saavnId)),j=await saavnJson('/api/songs?ids='+encodeURIComponent(ids.join(',')));const details=providerList(j).map(mapSaavn);for(const t of missing){const d=details.find(x=>String(x.saavnId)===String(t.saavnId));if(d?.art){const stored=st.list.find(x=>x.id===t.id);if(stored)stored.art=d.art}}if(activeArtist===view)renderArtistPage(view)}catch(e){}}
+   if(!st.done)await waitArtist(550)
+  }
+ }finally{st.loading=false;if(activeArtist&&activeArtist!==view&&activeArtist.state===st&&!st.done&&!st.error)loadArtistPages(activeArtist)}
+}
+function playArtistSong(view,id){
+ if(activeArtist!==view)return;const songs=artistSongs(view);const index=id?songs.findIndex(t=>t.id===id):0;if(!songs.length||index<0)return;
+ queue=songs.slice();play(index);openSheet(); // Keep artist overlay and scroll position underneath the player.
+}
+function artistPage(name,providerId='',providedArt='',offline=false){
+ const key=normRec(name);if(!key)return;
+ const fromPlayer=$('#sheet').classList.contains('open')||!!activeArtist?.fromPlayer;
+ const cacheKey=(providerId?'id:'+providerId:'name:'+key)+(offline?':offline':'');
+ const state=artistCache.get(cacheKey)||{id:String(providerId||''),art:'',list:[],page:0,mode:'catalog',catalogFound:false,done:false,loading:false,failures:0,stalls:0,error:false,artChecked:new Set()};
+ artistCache.set(cacheKey,state);state.art=artistImage(providedArt)||state.art;
+ if(activeArtist)clearTimeout(activeArtist.retryTimer);const view={name,key,state,offline,fromPlayer,songs:[],serial:++artistViewSerial,autoRetries:0,retryTimer:null};activeArtist=view;
+ if($('#mod').classList.contains('on'))closeMod();$('#sheet').classList.remove('open');$('#q').blur();
+ artistList.replaceChildren();artistScroll.scrollTop=0;$('#artist-portrait').dataset.url='';$('#artist-portrait').innerHTML='';
+ artistOverlay.classList.add('on');document.documentElement.classList.add('artist-browsing');syncOverlayLock();renderArtistPage(view);
+ if(!offline){const identity=getArtistIdentity(view);state.error=false;state.failures=0;if(state.id)loadArtistPages(view);else identity.finally(()=>{if(activeArtist===view)loadArtistPages(view)})}
+}
+$('#artist-close').innerHTML=ic('x',22);$('#artist-close').onclick=()=>closeArtistPage();
+$('#artist-playall').innerHTML=ic('play',18)+' Play all';$('#artist-playall').onclick=()=>{if(activeArtist)playArtistSong(activeArtist)};
+$('#artist-follow').onclick=()=>{const view=activeArtist;if(!view)return;const i=followed.findIndex(a=>normRec(a)===view.key);if(i>=0)followed.splice(i,1);else followed.push(view.name);LS.set('musiky_followed',JSON.stringify(followed));renderHome();renderArtistPage(view)};
+artistOverlay.onclick=e=>{if(e.target===artistOverlay)closeArtistPage()};
+artistList.onclick=e=>{const view=activeArtist;if(!view)return;const b=e.target.closest('[data-a]');if(b){const id=b.dataset.id;switch(b.dataset.a){case 'save':saveRes(id,b).finally(refreshArtistDownloads);break;case 'addpl':addToPl(id);break;case 'artist-play':playArtistSong(view,id);break}return}const row=e.target.closest('[data-artist-song]');if(row)playArtistSong(view,row.dataset.artistSong)};
+window.addEventListener('online',()=>{if(activeArtist&&!activeArtist.offline){activeArtist.state.error=false;activeArtist.state.failures=0;loadArtistPages(activeArtist)}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&activeArtist&&!activeArtist.offline){activeArtist.state.error=false;activeArtist.state.failures=0;loadArtistPages(activeArtist)}});
+
 async function songRadio(){const t=queue[idx];if(!t)return;const id=++discoveryId;mod('<div class="mh"><h4>'+esc(t.title)+' Radio</h4><button class="ib" id="mx">'+ic('x',20)+'</button></div><div class="fa">Creating a local recommendation mix…</div>',()=>{$('#mx').onclick=()=>{discoveryId++;closeMod()}});const seeds=[t.artist,t.album,...Object.entries(acn).sort((a,b)=>b[1]-a[1]).slice(0,2).map(x=>x[0])].filter(x=>typeof x==='string'&&x.trim());const lists=await Promise.all([...new Set(seeds)].slice(0,4).map(q=>saavnSearch(q,25).catch(()=>[])));if(id!==discoveryId||!$('#mod').classList.contains('on'))return;const list=[...lists.flat(),...recentTracks()].filter((x,i,a)=>x.id!==t.id&&a.findIndex(y=>y.id===x.id)===i).slice(0,80);openTrackList(t.title+' Radio',list)}
 $('#heart').onclick=()=>{if(queue[idx])toggleFavorite(queue[idx].id)};$('#radio').onclick=songRadio;
 function playerMenu(t=queue[idx]){
  if(!t)return;const local=lib.find(x=>x.id===t.id),artists=String(t.artist||'').split(/,\s*|\s+feat\.?\s+/i).filter(Boolean);
  mod('<div class="mh"><h4>'+esc(short(t.title))+'</h4><button class="ib" id="mx">'+ic('x',20)+'</button></div>'+menuAction('pm-artist','Artist','person')+menuAction('pm-album','Album','album')+menuAction('pm-details','Track details','info')+menuAction('pm-playlist','Add to playlist','plus')+menuAction('pm-radio','Go to Song Radio','radio')+(local?.blob?'<button class="mi action-row action-danger" id="pm-delete">'+ic('trash',22)+' Delete download</button>':'')+menuAction('pm-settings','Settings','gear'),()=>{
  $('#mx').onclick=closeMod;$('#pm-artist').onclick=()=>{if(!artists.length){toast('Artist information unavailable');return}if(artists.length===1){artistPage(artists[0]);return}mod(subHeader('Choose artist')+artists.map((a,i)=>menuAction('pm-a-'+i,a,'person')).join(''),()=>{bindSubBack(()=>playerMenu(t));artists.forEach((a,i)=>$('#pm-a-'+i).onclick=()=>artistPage(a))})};
- $('#pm-album').onclick=()=>albumPage(t);$('#pm-details').onclick=()=>details(t);$('#pm-playlist').onclick=()=>addToPl(t);$('#pm-radio').onclick=songRadio;$('#pm-settings').onclick=()=>{closeMod();$('#sheet').classList.remove('open');if($('#srch').classList.contains('on'))closeSearch();go('settings')};if($('#pm-delete'))$('#pm-delete').onclick=()=>confirmDeleteDownload(t)
+ $('#pm-album').onclick=()=>albumPage(t);$('#pm-details').onclick=()=>details(t);$('#pm-playlist').onclick=()=>addToPl(t);$('#pm-radio').onclick=songRadio;$('#pm-settings').onclick=()=>{closeMod();$('#sheet').classList.remove('open');closeArtistPage(false);if($('#srch').classList.contains('on'))closeSearch();go('settings')};if($('#pm-delete'))$('#pm-delete').onclick=()=>confirmDeleteDownload(t)
  })
 }
 async function albumPage(t){
@@ -1121,7 +1271,8 @@ heartUpdate();
 window.musikyBack=function(){
  const on=id=>document.getElementById(id)?.classList.contains('on');
  if(on('mod')){discoveryId++;if(modalBack){const back=modalBack;modalBack=null;back()}else closeMod();return true}
- if($('#sheet').classList.contains('open')){$('#sheet').classList.remove('open');return true}
+ if($('#sheet').classList.contains('open')){$('#sheet').classList.remove('open');refreshArtistDownloads();return true}
+ if(on('artist-page')){closeArtistPage();return true}
  if(on('dd')){$('#dd').classList.remove('on');return true}
  if(on('srch')){closeSearch();return true}
  if(on('addm')){$('#addm').classList.remove('on');return true}
