@@ -226,7 +226,7 @@ html,body{overflow-x:hidden;overscroll-behavior-x:none}.pg.on,.it,.blob{animatio
  <button class="ao glass" data-k="folder" style="--d:1"><span data-i="list"></span>Add folder</button>
  <button class="ao glass" data-k="pl" style="--d:2"><span data-i="plus"></span>Add playlist</button>
 </div></div>
-<div id="srch"><div class="sw"><div class="sbar glass"><input id="q" type="search" placeholder="Search artist or song" autocomplete="off"><button class="ib" id="sx" data-i="x" aria-label="Clear search"></button></div><div class="search-tabs" id="search-tabs" role="tablist"><button role="tab" data-search-tab="online" class="on" aria-selected="true">Online</button><button role="tab" data-search-tab="offline" aria-selected="false">Offline</button></div><div id="sres"></div></div></div>
+<div id="srch"><div class="sw"><div class="sbar glass"><input id="q" type="search" placeholder="Search artist or song" autocomplete="off"><button class="ib" id="sx" data-i="x" aria-label="Clear search"></button></div><div class="search-tabs" id="search-tabs" role="tablist"><button role="tab" data-search-tab="online" class="on" aria-selected="true">Online</button><button role="tab" data-search-tab="offline" aria-selected="false">Offline</button></div><div class="search-kinds" id="search-kinds" role="tablist"><button class="on" role="tab" data-kind="all" aria-selected="true">All</button><button role="tab" data-kind="songs" aria-selected="false">Songs</button><button role="tab" data-kind="artists" aria-selected="false">Artists</button></div><div id="sres"></div></div></div>
 <div id="toast" class="glass"></div>
 <div id="mini" class="glass"><div class="c" id="mc"></div><div class="m"><div class="n" id="mn"></div><div class="a" id="ma"></div></div><button class="ib" id="mpp"></button></div>
 <nav class="glass">
@@ -696,12 +696,19 @@ function themeMenu(){const cur=LS.get('musiky_theme')||'default';
   document.querySelectorAll('.th').forEach(b=>b.onclick=()=>{LS.set('musiky_theme',b.dataset.t);applyTheme(b.dataset.t);document.querySelectorAll('.th').forEach(x=>x.classList.toggle('on',x===b))})})}
 
 // search
-let sT,searchEpoch=0,searchTab='online',lastOnlineQuery='';
-function resetSearch(){clearTimeout(sT);searchEpoch++;$('#q').value='';results=[];locM=[];busy=false;homeMsg='';homeNote='';lastOnlineQuery='';searchTab='online';syncSearchClear();renderSearch()}
-function queueSearch(){syncSearchClear();clearTimeout(sT);searchEpoch++;results=[];busy=false;homeMsg='';homeNote='';lastOnlineQuery='';const q=$('#q').value.trim();if(q&&searchTab==='online'){busy=true;sT=setTimeout(search,250)}renderSearch()}
+let sT,searchEpoch=0,searchTab='online',searchKind='all',lastOnlineQuery='',searchArtists=[],artistBusy=false,artistError=false;
+function resetSearch(){clearTimeout(sT);searchEpoch++;$('#q').value='';results=[];locM=[];searchArtists=[];busy=false;artistBusy=false;artistError=false;homeMsg='';homeNote='';lastOnlineQuery='';searchTab='online';searchKind='all';syncSearchClear();renderSearch()}
+function queueSearch(){syncSearchClear();clearTimeout(sT);searchEpoch++;results=[];searchArtists=[];busy=false;artistBusy=false;artistError=false;homeMsg='';homeNote='';lastOnlineQuery='';const q=$('#q').value.trim();if(q&&searchTab==='online'){busy=true;artistBusy=true;sT=setTimeout(search,250)}renderSearch()}
 $('#q').addEventListener('input',queueSearch);
 $('#q').addEventListener('keydown',e=>{if(e.key==='Enter'){clearTimeout(sT);if(searchTab==='online')search();e.target.blur()}});
-async function search(){const q=$('#q').value.trim();if(!q||searchTab!=='online')return;const epoch=++searchEpoch;busy=true;homeMsg='';renderSearch();try{const list=await saavnSearch(q,25);if(epoch!==searchEpoch||$('#q').value.trim()!==q)return;results=list;lastOnlineQuery=q;homeMsg=list.length?'':'No songs found.'}catch(e){if(epoch!==searchEpoch)return;results=[];homeMsg='JioSaavn is unavailable right now. Please try again.'}if(epoch===searchEpoch){busy=false;renderSearch()}}
+function normalizeArtist(x){const name=String(x?.name||x?.title||'').trim();return name?{name,id:String(x.id||x.artistId||''),art:pickUrl(x.image)||pickUrl(x.images)||''}:null}
+function matchedArtistNames(tracks,q){const key=normRec(q);return tracks.flatMap(t=>artistNames(t).filter(n=>normRec(n).includes(key)).map(name=>({name,id:t.artistRefs?.find(x=>normRec(x.name)===normRec(name))?.id||'',art:''})))}
+function mergeArtistResults(list){const by=new Map();for(const a of list.filter(Boolean)){const k=normRec(a.name);if(!k)continue;const old=by.get(k);if(!old||(!old.id&&a.id))by.set(k,a)}return [...by.values()]}
+async function search(){const q=$('#q').value.trim();if(!q||searchTab!=='online')return;const epoch=++searchEpoch;busy=true;artistBusy=true;artistError=false;homeMsg='';renderSearch();const valid=()=>epoch===searchEpoch&&$('#q').value.trim()===q&&searchTab==='online';
+ await Promise.all([saavnSearch(q,30).then(list=>{if(!valid())return;results=list;searchArtists=mergeArtistResults([...searchArtists,...matchedArtistNames(list,q)]);homeMsg=list.length?'':'No songs found.'}).catch(()=>{if(valid()){results=[];homeMsg='Music service unavailable. Try again.'}}).finally(()=>{if(valid()){busy=false;renderSearch()}}),
+ saavnJson('/api/search/artists?query='+encodeURIComponent(q)+'&limit=20').then(j=>{if(valid())searchArtists=mergeArtistResults([...providerList(j).map(normalizeArtist),...searchArtists])}).catch(()=>{if(valid())artistError=true}).finally(()=>{if(valid()){artistBusy=false;renderSearch()}})]);
+ if(valid())lastOnlineQuery=q;
+}
 
 async function iaSearch(q){
  const j=await (await fetch('https://archive.org/advancedsearch.php?q='+encodeURIComponent(q+' AND mediatype:audio')+'&fl[]=identifier&fl[]=title&fl[]=creator&rows=20&output=json')).json();
@@ -864,18 +871,26 @@ async function findLy(t){
 const addst={set textContent(v){toast(v)}};
 let tT;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tT);tT=setTimeout(()=>t.classList.remove('on'),2600)}
 function renderSearch(){
- const q=$('#q').value.trim(),b=$('#sres');document.querySelectorAll('[data-search-tab]').forEach(x=>{const on=x.dataset.searchTab===searchTab;x.classList.toggle('on',on);x.setAttribute('aria-selected',String(on))});
- if(!q){b.innerHTML='<div class="empty">Type to find '+(searchTab==='online'?'songs':'offline songs')+'</div>';return}
+ const q=$('#q').value.trim(),b=$('#sres');document.querySelectorAll('[data-search-tab]').forEach(x=>{const on=x.dataset.searchTab===searchTab;x.classList.toggle('on',on);x.setAttribute('aria-selected',String(on))});document.querySelectorAll('[data-kind]').forEach(x=>{const on=x.dataset.kind===searchKind;x.classList.toggle('on',on);x.setAttribute('aria-selected',String(on))});
+ if(!q){b.innerHTML='<div class="empty">Type to find '+(searchTab==='online'?'songs or artists':'offline music')+'</div>';return}
  const lq=q.toLowerCase();locM=sortedSongs(lib.filter(t=>(t.title+' '+t.artist).toLowerCase().includes(lq)));
- b.innerHTML=searchTab==='offline'?(locM.length?locM.map((t,i)=>row(t,i,'loc',onAct(t))).join(''):'<div class="empty">No matching offline songs.</div>'):(busy?'<div class="empty">Searching…</div>':results.length?results.map((t,i)=>row(t,i,'res',onAct(t))).join(''):'<div class="empty">'+esc(homeMsg||'No songs found.')+'</div>');mark();
+ const artists=searchTab==='offline'?mergeArtistResults(matchedArtistNames(locM,q)):searchArtists;
+ const artistRows=artists.map((a,i)=>'<button class="setting-row artist-result" data-search-artist="'+i+'">'+(a.art?'<img class="c" src="'+esc(a.art)+'" onerror="phf(this)">':'<div class="c">'+ic('person',23)+'</div>')+'<div class="m"><div class="n">'+esc(a.name)+'</div><div class="a">Artist</div></div>'+ic('right',18)+'</button>').join('');
+ const songs=searchTab==='offline'?locM:results,ctx=searchTab==='offline'?'loc':'res';
+ let h='';if(searchKind!=='songs'){h+='<h3>Artists</h3>'+(artistRows||(searchTab==='online'&&artistBusy?'<div class="empty">Finding artists…</div>':'<div class="empty">'+(artistError&&searchTab==='online'?'Artist search unavailable.':'No matching artists.')+'</div>'))}
+ if(searchKind!=='artists'){h+='<h3>Songs</h3>'+(songs.length?songs.map((t,i)=>row(t,i,ctx,onAct(t))).join(''):(busy&&searchTab==='online'?'<div class="empty">Searching…</div>':'<div class="empty">'+esc(searchTab==='offline'?'No matching offline songs.':homeMsg||'No songs found.')+'</div>'))}
+ b.innerHTML=h;mark()
 }
+
 const openSearch=()=>{resetSearch();$('#srch').classList.add('on');setTimeout(()=>{if($('#srch').classList.contains('on'))$('#q').focus()},150)};
 const closeSearch=()=>{$('#srch').classList.remove('on');$('#q').blur();resetSearch()};
 
 const syncSearchClear=()=>$('.sbar').classList.toggle('has-value',!!$('#q').value);
 $('#sbtn').onclick=openSearch;$('#sx').onclick=()=>{$('#q').value='';queueSearch();$('#q').focus()};
+$('#search-kinds').onclick=e=>{const b=e.target.closest('[data-kind]');if(b){searchKind=b.dataset.kind;renderSearch()}};
 $('#search-tabs').onclick=e=>{const b=e.target.closest('[data-search-tab]');if(!b||b.dataset.searchTab===searchTab)return;clearTimeout(sT);searchEpoch++;busy=false;searchTab=b.dataset.searchTab;renderSearch();if(searchTab==='online'&&$('#q').value.trim()&&lastOnlineQuery!==$('#q').value.trim())search()};
 $('#srch').onclick=e=>{
+ const artist=e.target.closest('[data-search-artist]');if(artist){const offline=searchTab==='offline',list=offline?mergeArtistResults(matchedArtistNames(locM,$('#q').value.trim())):searchArtists,a=list[+artist.dataset.searchArtist];if(a){$('#q').blur();if(offline)openTrackList(a.name,lib.filter(t=>artistKeys(t).includes(normRec(a.name))));else artistPage(a.name,a.id)}return}
  const b=e.target.closest('[data-a]');
  if(b){const a=b.dataset.a;if(a==='save')saveRes(b.dataset.id,b);else if(a==='addpl')addToPl(b.dataset.id);else if(a==='p')b.closest('.it').click();return}
  const it=e.target.closest('.it[data-ctx]');if(it){queue=ctxList(it.dataset.ctx).slice();play(+it.dataset.i);openSheet()}
@@ -933,7 +948,7 @@ function showTour(step,first=false,direction=1){
  const settings=(...keys)=>keys.map(k=>item(k[0],k[1],k[2]||'')).join('');
  const screens=[
  ['Download your music','Tap the download arrow beside an online song. A circled arrow means the song is available offline.',focus(mockRow('Song title','Artist name',ic('dl',24)))+hint('Tap to download')+mockRow('Downloaded song','Available offline',ic('downloaded',24))+hint('Tap again: Already Downloaded')],
- ['Search music','Tap Search, enter a song or artist, then choose Online or Offline.',focus('<div class="sb">'+ic('search',20)+' Search artist or song</div><div class="search-tabs"><button class="on">Online</button><button>Offline</button></div>')+mockRow('Search result','Artist',ic('dl',18))],
+ ['Search music','Tap Search, select Online or Offline, then All, Songs or Artists.',focus('<div class="sb">'+ic('search',20)+' Search artist or song</div><div class="search-tabs"><button class="on">Online</button><button>Offline</button></div><div class="search-kinds"><button class="on">All</button><button>Songs</button><button>Artists</button></div>')+mockRow('Search result','Artist',ic('dl',18))],
  ['Automatic audio import','After the first tour, allow audio access. MUSIKY finds accessible audio on your phone automatically.',focus('<div class="perm-card"><div class="perm-icon">'+ic('folder',32)+'</div><h4>Allow audio access</h4><div class="perm-actions"><button class="tb">Not now</button><button class="tb pill-choice on">Allow</button></div></div>')+hint('Allow → My Songs')+mockRow('Music on your device','Imported automatically')],
  ['My Songs & folders','Your imported and downloaded music appears in My Songs. Use + to add more files or folders manually.', '<div class="ph"><h3>My Songs</h3>'+focus(ic('plus',22))+'</div>'+settings(['Sort by','list'],['Import audio files','note'],['Add folder','folder'])+'<div class="grouphead">'+ic('folder',17)+' Music</div>'+mockRow('Offline song','Artist')+nav],
  ['Music player','Tap a song to open the player. Play, pause, skip, shuffle or repeat. Tap the mini-player to reopen it.', '<div class="c" style="width:100%;height:84px">'+ic('note',42)+'</div>'+mockRow('Song title','Artist name')+focus(playbar)+'<div class="kr">'+ic('dl',19)+' Download <span style="margin-left:auto">1x</span></div>'],
@@ -955,10 +970,10 @@ function showTour(step,first=false,direction=1){
 }
 
 const artistCache=new Map();let discoveryId=0;
-function artistPage(name){const key=name.trim().toLowerCase();const state=artistCache.get(key)||{list:[],page:0,done:false};artistCache.set(key,state);const req=++discoveryId;
+function artistPage(name,providerId=''){const key=name.trim().toLowerCase();const state=artistCache.get(key)||{list:[],page:0,done:false};artistCache.set(key,state);const req=++discoveryId;
  const draw=()=>{const isFollowed=followed.some(a=>a.toLowerCase()===key),local=lib.filter(t=>String(t.artist).toLowerCase().split(/,\s*/).includes(key)),songs=[...local,...state.list].filter((t,i,a)=>a.findIndex(x=>x.id===t.id)===i);
  mod('<div class="mh"><h4>'+esc(name)+'</h4><button class="ib" id="mx">'+ic('x',20)+'</button></div><button class="tb" id="follow">'+(isFollowed?'Following ✓':'Follow')+'</button><div class="fa">Songs available from your library and the current music provider</div><button class="mi" id="artist-play">Play all</button><div id="artist-list">'+songs.map((t,i)=>'<div class="it" data-discovery="'+i+'">'+thumb(t)+'<div class="m"><div class="n">'+esc(t.title)+'</div><div class="a">'+esc(t.artist)+'</div></div>'+ic('play',18)+'</div>').join('')+'</div>'+(!state.done?'<button class="mi" id="artist-more">Load more songs</button>':'<div class="fa">No more results from provider.</div>'),()=>{$('#mx').onclick=()=>{discoveryId++;closeMod()};$('#follow').onclick=()=>{const i=followed.findIndex(a=>a.toLowerCase()===key);if(i>=0)followed.splice(i,1);else followed.push(name);LS.set('musiky_followed',JSON.stringify(followed));renderHome();draw()};$('#artist-play').onclick=()=>{if(songs.length){queue=songs.slice();play(0);closeMod();openSheet()}};$('#artist-list').onclick=e=>{const row=e.target.closest('[data-discovery]');if(row){queue=songs.slice();play(+row.dataset.discovery);closeMod();openSheet()}};if($('#artist-more'))$('#artist-more').onclick=load});};
- async function load(){if(state.loading||state.done)return;state.loading=true;const b=$('#artist-more');if(b){b.disabled=true;b.textContent='Loading…'}try{const list=await saavnSearchPage(name,30,state.page);state.page++;const match=list.filter(t=>String(t.artist||'').toLowerCase().split(/,\s*/).some(a=>a===key));const before=state.list.length;for(const t of match)if(!state.list.some(x=>x.id===t.id))state.list.push(t);state.done=!list.length||list.length<30||(state.page>1&&state.list.length===before)}catch(e){toast('Artist search unavailable. Try again.')}finally{state.loading=false;if(req===discoveryId&&$('#mod').classList.contains('on')&&$('#artist-list'))draw()}}
+ async function load(){if(state.loading||state.done)return;state.loading=true;const b=$('#artist-more');if(b){b.disabled=true;b.textContent='Loading…'}try{const source=providerId?{artistRefs:[{name,id:providerId}]}:null;let list=await artistCatalog(name,source,'popularity',state.page).catch(()=>[]);if(!list.length)list=await saavnSearchPage(name,30,state.page);state.page++;const match=list.filter(t=>artistKeys(t).includes(normRec(name)));const before=state.list.length;for(const t of match)if(!state.list.some(x=>x.id===t.id))state.list.push(t);state.done=!list.length||(state.page>1&&state.list.length===before)}catch(e){toast('Artist search unavailable. Try again.')}finally{state.loading=false;if(req===discoveryId&&$('#mod').classList.contains('on')&&$('#artist-list'))draw()}}
  draw();if(state.page===0)load();
 }
 async function songRadio(){const t=queue[idx];if(!t)return;const id=++discoveryId;mod('<div class="mh"><h4>'+esc(t.title)+' Radio</h4><button class="ib" id="mx">'+ic('x',20)+'</button></div><div class="fa">Creating a local recommendation mix…</div>',()=>{$('#mx').onclick=()=>{discoveryId++;closeMod()}});const seeds=[t.artist,t.album,...Object.entries(acn).sort((a,b)=>b[1]-a[1]).slice(0,2).map(x=>x[0])].filter(x=>typeof x==='string'&&x.trim());const lists=await Promise.all([...new Set(seeds)].slice(0,4).map(q=>saavnSearch(q,25).catch(()=>[])));if(id!==discoveryId||!$('#mod').classList.contains('on'))return;const list=[...lists.flat(),...recentTracks()].filter((x,i,a)=>x.id!==t.id&&a.findIndex(y=>y.id===x.id)===i).slice(0,80);openTrackList(t.title+' Radio',list)}
