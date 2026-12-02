@@ -71,12 +71,18 @@ class PlaybackService : MediaSessionService() {
         player.repeatMode = Player.REPEAT_MODE_ALL
         player.addListener(object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) { attachEffects(audioSessionId) }
+            private var pendingHistoryId: String? = null
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                if (mediaItem != null && reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
-                    synchronized(playEvents) {
-                        if (playEvents.size >= 500) playEvents.removeFirst()
-                        playEvents.addLast(mediaItem.mediaId)
-                    }
+                if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
+                    pendingHistoryId = mediaItem?.mediaId
+                }
+            }
+            override fun onEvents(player: Player, events: Player.Events) {
+                val id = pendingHistoryId ?: return
+                // Do not count failed preparation, skipped loading or a paused track.
+                if (player.isPlaying && player.currentMediaItem?.mediaId == id) {
+                    pendingHistoryId = null
+                    synchronized(playEvents) { playEvents.addLast(id) }
                 }
             }
         })
