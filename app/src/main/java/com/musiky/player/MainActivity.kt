@@ -1,6 +1,16 @@
 package com.musiky.player
 
+import android.Manifest
+import android.app.AlertDialog
 import android.content.ComponentName
+import android.content.ContentUris
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.MediaStore
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
+import androidx.activity.result.contract.ActivityResultContracts
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -38,6 +48,114 @@ class MainActivity : ComponentActivity() {
     private var backPending = false
     private var destroyed = false
     private val cacheDirAudio by lazy { File(cacheDir, "musiky-native-audio").apply { mkdirs() } }
+
+    private val audioPermission get() = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
+    private val audioRequest = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) scanAudio() else sendImport(JSONArray(), "Permission not granted. You can still select files manually.")
+    }
+    private val notificationRequest = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    private val pickAudio = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val data = result.data
+        if (result.resultCode != RESULT_OK || data == null) return@registerForActivityResult
+        val uris = mutableListOf<Uri>()
+        data.data?.let { uris.add(it) }
+        data.clipData?.let { clip -> for (i in 0 until clip.itemCount) uris.add(clip.getItemAt(i).uri) }
+        Thread {
+            val tracks = JSONArray()
+            uris.distinct().forEach { uri ->
+                runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    documentTrack(uri, "")?.let { tracks.put(it) } }
+            }
+            sendImport(tracks, if (tracks.length() == 0) "No accessible audio selected" else "")
+        }.start()
+    }
+    private val pickFolder = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val uri = result.data?.data
+        if (result.resultCode != RESULT_OK || uri == null) return@registerForActivityResult
+        Thread {
+            val tracks = JSONArray()
+            runCatching {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                val root = DocumentsContract.getTreeDocumentId(uri)
+                fun walk(id: String, folder: String, depth: Int) {
+                    if (depth > 25) return
+                    val children = DocumentsContract.buildChildDocumentsUriUsingTree(uri, id)
+                    contentResolver.query(children, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                        DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE), null, null, null)?.use { c ->
+                        while (c.moveToNext()) {
+                            val child = c.getString(0)
+                            val name = c.getString(1) ?: ""
+                            val mime = c.getString(2) ?: ""
+                            if (mime == DocumentsContract.Document.MIME_TYPE_DIR) walk(child, listOf(folder, name).filter { it.isNotBlank() }.joinToString(" / "), depth + 1)
+                            else if (mime.startsWith("audio/") || isAudioName(name)) documentTrack(DocumentsContract.buildDocumentUriUsingTree(uri, child), folder)?.let { tracks.put(it) }
+                        }
+                    }
+                }
+                walk(root, root.substringAfterLast('/').substringAfterLast(':'), 0)
+            }
+            sendImport(tracks, if (tracks.length() == 0) "No accessible audio in this folder" else "")
+        }.start()
+    }
+    private fun isAudioName(name: String) = name.substringAfterLast('.', "").lowercase() in setOf("mp3","m4a","aac","wav","ogg","opus","flac","weba","webm","amr","wma")
+    private fun documentTrack(uri: Uri, folder: String): JSONObject? {
+        if (uri.scheme != "content") return null
+        var name = ""
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) name = it.getString(0) ?: "" }
+        if (!(contentResolver.getType(uri)?.startsWith("audio/") == true || isAudioName(name))) return null
+        val title = name.substringBeforeLast('.').ifBlank { "Audio" }
+        return JSONObject().put("id", "l_native_" + uri.toString()).put("title", title).put("artist", "")
+            .put("nativeUri", uri.toString()).put("folderPath", folder).put("dateAdded", System.currentTimeMillis())
+    }
+    private fun scanAudio() {
+        Thread {
+            val tracks = JSONArray()
+            runCatching {
+                val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+                val columns = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE,
+                    MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.DATA, MediaStore.Audio.Media.ALBUM)
+                contentResolver.query(collection, columns, null, null, null)?.use { c ->
+                    while (c.moveToNext()) {
+                        val uri = ContentUris.withAppendedId(collection, c.getLong(0))
+                        tracks.put(JSONObject().put("id", "l_native_" + uri.toString()).put("title", c.getString(1) ?: "Audio")
+                            .put("artist", (c.getString(2) ?: "").takeUnless { it == "<unknown>" } ?: "")
+                            .put("nativeUri", uri.toString()).put("folderPath", c.getString(3)?.substringBeforeLast('/')?.substringAfterLast('/') ?: "")
+                            .put("album", c.getString(4) ?: "").put("dateAdded", System.currentTimeMillis()))
+                    }
+                }
+            }
+            sendImport(tracks, if (tracks.length() == 0) "No audio found" else "")
+        }.start()
+    }
+    private fun sendImport(tracks: JSONArray, message: String) {
+        handler.post {
+            if (destroyed) return@post
+            for (start in 0 until tracks.length() step 100) {
+                val batch = JSONArray()
+                for (i in start until minOf(start + 100, tracks.length())) batch.put(tracks.getJSONObject(i))
+                webView.evaluateJavascript("window.musikyImport && window.musikyImport(" + batch.toString() + ",false)", null)
+            }
+            webView.evaluateJavascript("window.musikyImport && window.musikyImport([],true," + JSONObject.quote(message) + ")", null)
+        }
+    }
+    private fun checkUpdates(manual: Boolean) {
+        Thread {
+            val release = AppUpdates.check(applicationContext, manual)
+            if (release != null) AppUpdates.notify(applicationContext, release)
+            handler.post {
+                if (destroyed || isFinishing) return@post
+                if (release != null) {
+                    val p = getSharedPreferences("app_updates", MODE_PRIVATE)
+                    if (manual || p.getLong("prompted", 0) != release.code) {
+                        p.edit().putLong("prompted", release.code).apply()
+                        AlertDialog.Builder(this).setTitle("MUSIKY update available").setMessage(release.name)
+                            .setNegativeButton("Later", null).setPositiveButton("Update now") { _, _ ->
+                                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release.url))) }
+                            }.show()
+                    }
+                } else if (manual) android.widget.Toast.makeText(this, "No newer release found (check your connection if offline)", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }.start()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -89,6 +207,8 @@ class MainActivity : ComponentActivity() {
             }
         })
         webView.loadUrl(ASSET_URL)
+        AppUpdates.schedule(this)
+        checkUpdates(false)
     }
 
     private fun mainExecutorCompat() = java.util.concurrent.Executor { handler.post(it) }
@@ -138,6 +258,19 @@ class MainActivity : ComponentActivity() {
             val file = localFile(source.removePrefix("musiky-local:"))
             if (!file.isFile) return null
             Uri.fromFile(file)
+        } else if (source.startsWith("content://")) {
+            val candidate = Uri.parse(source)
+            // Only audio MediaStore entries or documents explicitly granted by the user.
+            val media = candidate.authority == "media" && candidate.pathSegments.contains("audio") &&
+                checkSelfPermission(audioPermission) == PackageManager.PERMISSION_GRANTED
+            val granted = contentResolver.persistedUriPermissions.any { p ->
+                p.isReadPermission && (p.uri == candidate || (DocumentsContract.isTreeUri(p.uri) &&
+                    p.uri.authority == candidate.authority && runCatching {
+                        DocumentsContract.getTreeDocumentId(p.uri) == DocumentsContract.getTreeDocumentId(candidate)
+                    }.getOrDefault(false)))
+            }
+            if (!media && !granted) return null
+            candidate
         } else {
             Uri.parse(source).takeIf { it.scheme == "https" && !it.host.isNullOrBlank() } ?: return null
         }
@@ -158,6 +291,26 @@ class MainActivity : ComponentActivity() {
     }
 
     inner class PlaybackBridge {
+        @JavascriptInterface fun scanLibrary() { handler.post {
+            if (checkSelfPermission(audioPermission) == PackageManager.PERMISSION_GRANTED) scanAudio()
+            else audioRequest.launch(audioPermission)
+        } }
+        @JavascriptInterface fun importAudio() { handler.post {
+            pickAudio.launch(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE); type = "audio/*"; putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            })
+        } }
+        @JavascriptInterface fun importFolder() { handler.post {
+            pickFolder.launch(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION))
+        } }
+        @JavascriptInterface fun checkUpdate() { handler.post { checkUpdates(true) } }
+        @JavascriptInterface fun enableUpdateNotifications() { handler.post {
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                notificationRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
+            else startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName))
+        } }
+
         // Offline tracks stay in IndexedDB; transfer only an app-private playable copy in small chunks.
         @JavascriptInterface fun stageStart(): String = runCatching {
             UUID.randomUUID().toString().also { localFile(it, true).createNewFile() }
