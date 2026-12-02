@@ -1,6 +1,11 @@
 package com.musiky.player
 
 import android.Manifest
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.Executors
 import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.ContentUris
@@ -46,7 +51,8 @@ class MainActivity : ComponentActivity() {
     private var activeToken = ""
     @Volatile private var snapshot = """{"ready":false}"""
     private var backPending = false
-    private var destroyed = false
+    @Volatile private var destroyed = false
+    private val artworkExecutor = Executors.newSingleThreadExecutor()
     private val cacheDirAudio by lazy { File(cacheDir, "musiky-native-audio").apply { mkdirs() } }
 
     private val audioPermission get() = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
@@ -102,11 +108,7 @@ class MainActivity : ComponentActivity() {
         if (p.getBoolean("permission_offered", false)) return
         p.edit().putBoolean("permission_offered", true).apply()
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            AlertDialog.Builder(this).setTitle("Update notifications")
-                .setMessage("Allow MUSIKY to notify you when a new version is available. No account is needed.")
-                .setNegativeButton("Not now", null)
-                .setPositiveButton("Allow") { _, _ -> notificationRequest.launch(Manifest.permission.POST_NOTIFICATIONS) }
-                .show()
+            if (::webView.isInitialized) webView.evaluateJavascript("window.musikyNotificationIntro && window.musikyNotificationIntro()", null)
         }
     }
     private fun isAudioName(name: String) = name.substringAfterLast('.', "").lowercase() in setOf("mp3","m4a","aac","wav","ogg","opus","flac","weba","webm","amr","wma")
@@ -264,6 +266,39 @@ class MainActivity : ComponentActivity() {
         return File(cacheDirAudio, key + if (partial) ".part" else ".audio")
     }
 
+    private fun allowedAudioUri(candidate: Uri): Boolean {
+        if (candidate.scheme != "content") return false
+        // Only audio MediaStore entries or documents explicitly granted by the user.
+        val media = candidate.authority == "media" && candidate.pathSegments.contains("audio") &&
+            checkSelfPermission(audioPermission) == PackageManager.PERMISSION_GRANTED
+        val granted = contentResolver.persistedUriPermissions.any { p ->
+            p.isReadPermission && (p.uri == candidate || (DocumentsContract.isTreeUri(p.uri) &&
+                p.uri.authority == candidate.authority && runCatching {
+                    DocumentsContract.getTreeDocumentId(p.uri) == DocumentsContract.getTreeDocumentId(candidate)
+                }.getOrDefault(false)))
+        }
+        return media || granted
+    }
+    private fun embeddedArtwork(uri: Uri): String {
+        if (!allowedAudioUri(uri)) return ""
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(this, uri)
+            val bytes = retriever.embeddedPicture ?: return ""
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return ""
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 512) sample *= 2
+            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return ""
+            try {
+                val buffer = ByteArrayOutputStream()
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 82, buffer)
+                "data:image/jpeg;base64," + Base64.encodeToString(buffer.toByteArray(), Base64.NO_WRAP)
+            } finally { bitmap.recycle() }
+        } catch (_: Exception) { "" } finally { runCatching { retriever.release() } }
+    }
+
     private fun mediaItem(o: JSONObject): MediaItem? {
         val source = o.optString("source")
         val uri = if (source.startsWith("musiky-local:")) {
@@ -272,16 +307,7 @@ class MainActivity : ComponentActivity() {
             Uri.fromFile(file)
         } else if (source.startsWith("content://")) {
             val candidate = Uri.parse(source)
-            // Only audio MediaStore entries or documents explicitly granted by the user.
-            val media = candidate.authority == "media" && candidate.pathSegments.contains("audio") &&
-                checkSelfPermission(audioPermission) == PackageManager.PERMISSION_GRANTED
-            val granted = contentResolver.persistedUriPermissions.any { p ->
-                p.isReadPermission && (p.uri == candidate || (DocumentsContract.isTreeUri(p.uri) &&
-                    p.uri.authority == candidate.authority && runCatching {
-                        DocumentsContract.getTreeDocumentId(p.uri) == DocumentsContract.getTreeDocumentId(candidate)
-                    }.getOrDefault(false)))
-            }
-            if (!media && !granted) return null
+            if (!allowedAudioUri(candidate)) return null
             candidate
         } else {
             Uri.parse(source).takeIf { it.scheme == "https" && !it.host.isNullOrBlank() } ?: return null
@@ -303,6 +329,18 @@ class MainActivity : ComponentActivity() {
     }
 
     inner class PlaybackBridge {
+        @JavascriptInterface fun offerNotifications() { handler.post { if (!destroyed) offerUpdatePermission() } }
+        @JavascriptInterface fun requestArtwork(id: String, source: String) {
+            if (destroyed || id.length > 4096 || source.length > 4096 || id != "l_native_" + source) return
+            runCatching {
+                artworkExecutor.execute {
+                    val art = runCatching { embeddedArtwork(Uri.parse(source)) }.getOrDefault("")
+                    handler.post {
+                        if (!destroyed) webView.evaluateJavascript("window.musikyArtwork && window.musikyArtwork(" + JSONObject.quote(id) + "," + JSONObject.quote(art) + ")", null)
+                    }
+                }
+            }
+        }
         @JavascriptInterface fun scanLibrary() { handler.post {
             if (checkSelfPermission(audioPermission) == PackageManager.PERMISSION_GRANTED) { scanAudio(); offerUpdatePermission() }
             else audioRequest.launch(audioPermission)
@@ -430,6 +468,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         destroyed = true
+        artworkExecutor.shutdownNow()
         pending.clear()
         handler.removeCallbacksAndMessages(null)
         if (::controllerFuture.isInitialized) MediaController.releaseFuture(controllerFuture)
