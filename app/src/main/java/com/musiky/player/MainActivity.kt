@@ -208,7 +208,6 @@ class MainActivity : ComponentActivity() {
         })
         webView.loadUrl(ASSET_URL)
         AppUpdates.schedule(this)
-        checkUpdates(false)
     }
 
     private fun mainExecutorCompat() = java.util.concurrent.Executor { handler.post(it) }
@@ -304,6 +303,12 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun importFolder() { handler.post {
             pickFolder.launch(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION))
         } }
+        @JavascriptInterface fun effects(): String = PlaybackService.effectsState
+        @JavascriptInterface fun setEffect(kind: String, band: Int, value: Int) = withController { c ->
+            c.sendCustomCommand(PlaybackService.EFFECTS_COMMAND, Bundle().apply {
+                putString("kind", kind); putInt("band", band); putInt("value", value)
+            })
+        }
         @JavascriptInterface fun checkUpdate() { handler.post { checkUpdates(true) } }
         @JavascriptInterface fun enableUpdateNotifications() { handler.post {
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
@@ -406,6 +411,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        checkUpdates(false)
         if (::webView.isInitialized) webView.evaluateJavascript("window.musikyRefreshNative && window.musikyRefreshNative()", null)
     }
 
