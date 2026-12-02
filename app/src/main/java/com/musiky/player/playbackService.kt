@@ -90,6 +90,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     companion object {
+        var queueToken = ""
         val SLEEP_COMMAND = SessionCommand("com.musiky.player.SLEEP_TIMER", Bundle.EMPTY)
         private val playEvents = java.util.ArrayDeque<String>()
         fun drainPlayEvents(): List<String> = synchronized(playEvents) {
