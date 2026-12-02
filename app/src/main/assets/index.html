@@ -271,7 +271,7 @@ const dbReady=new Promise(r=>{try{const q=indexedDB.open('musiky',1);q.onupgrade
 const st=m=>db.transaction('songs',m).objectStore('songs');
 const dbAll=()=>new Promise(r=>{if(!db)return r([]);const q=st('readonly').getAll();q.onsuccess=()=>r(q.result);q.onerror=()=>r([])});
 const dbPut=o=>new Promise(r=>{if(!db)return r();const q=st('readwrite').put(o);q.onsuccess=q.onerror=()=>r()});
-const dbDel=id=>new Promise(r=>{if(!db)return r();const q=st('readwrite').delete(id);q.onsuccess=q.onerror=()=>r()});
+const dbDel=id=>new Promise((resolve,reject)=>{if(!db)return reject(Error('Storage unavailable'));const tx=db.transaction('songs','readwrite');tx.objectStore('songs').delete(id);tx.oncomplete=()=>resolve();tx.onerror=tx.onabort=()=>reject(tx.error||Error('Delete failed'))});
 const LS={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
 // state
 const native=window.MusikyNative||null;
@@ -280,6 +280,7 @@ let nativeToken='',nativePending=false,nativeQueueRef=null,nativeEpoch=0,nativeL
 const localKeys=new Map(),localStages=new Map();
 function nativeError(msg){$('#ar').textContent=msg;toast(msg)}
 async function nativeSource(t){
+ t=lib.find(x=>x.id===t.id)||t;
  if(t.nativeUri)return t.nativeUri;
  if(!t.blob){if(t.ia&&!t.url)await resolveIA(t);return /^https:\/\//i.test(t.url||'')?t.url:''}
  const old=localKeys.get(t.id);if(old&&native.hasLocal(old))return 'musiky-local:'+old;
@@ -315,7 +316,7 @@ async function nativeStart(t){
  try{
   const source=await nativeSource(t);if(epoch!==nativeEpoch)return;
   if(!source)throw Error('No playable audio source');
-  const items=queue.filter(x=>x===t||(x.nativeUri||(!x.blob&&/^https:\/\//i.test(x.url||'')))).map(x=>nativeDescriptor(x,x===t?source:(x.nativeUri||x.url)));
+  const items=queue.map(x=>lib.find(l=>l.id===x.id)||x).filter(x=>x.id===t.id||(x.nativeUri||(!x.blob&&/^https:\/\//i.test(x.url||'')))).map(x=>nativeDescriptor(x,x.id===t.id?source:(x.nativeUri||x.url)));
   native.begin(nativeToken,JSON.stringify(items),t.id,playbackSpeed,shuf,rep);
   nativePending=false;nativeSyncQueue(epoch);
  }catch(e){if(epoch===nativeEpoch){nativePending=false;nativeToken='';nativeQueueRef=null;nativeError('Cannot prepare audio')}}
@@ -514,8 +515,8 @@ function renameSong(t){
  });
 }
 function details(t){
- const b=t.blob,inf=b?`${(b.size/1048576).toFixed(1)} MB${b.type?' · '+b.type.replace('audio/',''):''}`:'';
- mod(`<div class="mh"><h4>Song details</h4><button class="ib" id="mx">${ic('x',20)}</button></div><div class="full">${esc(t.title)}</div><div class="fa">${esc(t.artist||'')}</div>${inf?`<div class="fa">${esc(inf)}</div>`:''}`,()=>{$('#mx').onclick=closeMod});
+ t=lib.find(x=>x.id===t.id)||t;const b=t.blob,inf=b?`${(b.size/1048576).toFixed(1)} MB${b.type?' · '+b.type.replace('audio/',''):''}`:'';
+ mod(`<div class="mh"><h4>Song details</h4><button class="ib" id="mx">${ic('x',20)}</button></div><div class="full">${esc(t.title)}</div><div class="fa">${esc(t.artist||'')}</div>${t.album?`<div class="fa">Album: ${esc(typeof t.album==='string'?t.album:t.album.name||'')}</div>`:''}${inf?`<div class="fa">${esc(inf)}</div>`:''}`,()=>{$('#mx').onclick=closeMod});
 }
 function songMenu(id){
  const t=lib.find(x=>x.id===id);if(!t)return;
@@ -710,7 +711,7 @@ function setInfo(t){
 }
 $('#ti').onclick=()=>{const t=queue[idx];if(t)details(t)};
 function play(i){
- if(!queue.length)return;idx=(i+queue.length)%queue.length;const t=queue[idx];au.playbackRate=playbackSpeed;updateSpeedButton();
+ if(!queue.length)return;idx=(i+queue.length)%queue.length;const selected=queue[idx],t=lib.find(x=>x.id===selected.id)||selected;queue[idx]=t;au.playbackRate=playbackSpeed;updateSpeedButton();
  setInfo(t);
  if(native){
   if(!nativePending&&nativeQueueRef===queue&&nativeState?.token===nativeToken&&nativeState.items.includes(t.id)){
@@ -985,7 +986,42 @@ function artistPage(name){const key=name.trim().toLowerCase();const state=artist
 }
 async function songRadio(){const t=queue[idx];if(!t)return;const id=++discoveryId;mod('<div class="mh"><h4>'+esc(t.title)+' Radio</h4><button class="ib" id="mx">'+ic('x',20)+'</button></div><div class="fa">Creating a local recommendation mix…</div>',()=>{$('#mx').onclick=()=>{discoveryId++;closeMod()}});const seeds=[t.artist,t.album,...Object.entries(acn).sort((a,b)=>b[1]-a[1]).slice(0,2).map(x=>x[0])].filter(x=>typeof x==='string'&&x.trim());const lists=await Promise.all([...new Set(seeds)].slice(0,4).map(q=>saavnSearch(q,25).catch(()=>[])));if(id!==discoveryId||!$('#mod').classList.contains('on'))return;const list=[...lists.flat(),...recentTracks()].filter((x,i,a)=>x.id!==t.id&&a.findIndex(y=>y.id===x.id)===i).slice(0,80);openTrackList(t.title+' Radio',list)}
 $('#heart').onclick=()=>{if(queue[idx])toggleFavorite(queue[idx].id)};$('#radio').onclick=songRadio;
-$('#player-more').innerHTML=ic('more',22);$('#player-more').onclick=()=>{const t=queue[idx];if(!t)return;mod('<div class="mh"><h4>'+esc(t.title)+'</h4><button class="ib" id="mx">'+ic('x',20)+'</button></div><button class="mi" id="player-playlist">Add to playlist</button><button class="mi" id="player-radio">Go to Song Radio</button><button class="mi" id="player-details">Song details</button>',()=>{$('#mx').onclick=closeMod;$('#player-playlist').onclick=()=>addToPl(t);$('#player-radio').onclick=songRadio;$('#player-details').onclick=()=>details(t)})};
+function playerMenu(t=queue[idx]){
+ if(!t)return;const local=lib.find(x=>x.id===t.id),artists=String(t.artist||'').split(/,\s*|\s+feat\.?\s+/i).filter(Boolean);
+ mod('<div class="mh"><h4>'+esc(short(t.title))+'</h4><button class="ib" id="mx">'+ic('x',20)+'</button></div>'+menuAction('pm-artist','Artist','person')+menuAction('pm-album','Album','album')+menuAction('pm-details','Track details','info')+menuAction('pm-fav',isFavorite(t)?'Remove from My Favorite':'Add to My Favorite','heart')+menuAction('pm-playlist','Add to playlist','plus')+menuAction('pm-radio','Go to Song Radio','radio')+menuAction('pm-eq','Equalizer','eq')+(local?.blob?'<button class="mi action-row action-danger" id="pm-delete">'+ic('trash',22)+' Delete download</button>':'')+menuAction('pm-settings','Settings','gear'),()=>{
+ $('#mx').onclick=closeMod;$('#pm-artist').onclick=()=>{if(!artists.length){toast('Artist information unavailable');return}if(artists.length===1){artistPage(artists[0]);return}mod(subHeader('Choose artist')+artists.map((a,i)=>menuAction('pm-a-'+i,a,'person')).join(''),()=>{bindSubBack(()=>playerMenu(t));artists.forEach((a,i)=>$('#pm-a-'+i).onclick=()=>artistPage(a))})};
+ $('#pm-album').onclick=()=>albumPage(t);$('#pm-details').onclick=()=>details(t);$('#pm-fav').onclick=()=>{toggleFavorite(t.id);closeMod()};$('#pm-playlist').onclick=()=>addToPl(t);$('#pm-radio').onclick=songRadio;$('#pm-eq').onclick=()=>equalizerMenu(()=>playerMenu(t));$('#pm-settings').onclick=()=>{closeMod();$('#sheet').classList.remove('open');if($('#srch').classList.contains('on'))closeSearch();go('settings')};if($('#pm-delete'))$('#pm-delete').onclick=()=>confirmDeleteDownload(t)
+ })
+}
+async function albumPage(t){
+ const name=typeof t.album==='string'?t.album:t.album?.name;if(!name){toast('Album information unavailable');return}
+ const token=++discoveryId,key=normRec(name);mod(subHeader(name)+'<div id="album-loading" class="fa">Loading album…</div>',()=>bindSubBack(()=>playerMenu(t)));
+ const known=[t,...lib,...queue,...results,...trend].filter(x=>normRec(x.album)===key);
+ let remote=[];try{remote=(await saavnSearch(name,40)).filter(x=>normRec(x.album)===key)}catch(e){}
+ if(token!==discoveryId||!$('#album-loading')||!$('#mod').classList.contains('on'))return;
+ const list=[...known,...remote].filter((x,i,a)=>a.findIndex(y=>y.id===x.id)===i);openTrackList(name,list);modalBack=()=>playerMenu(t)
+}
+function confirmDeleteDownload(t){mod(subHeader('Delete download')+'<p class="fa" style="line-height:1.6">Remove the offline copy of '+esc(t.title)+'? You can still stream it online when available.</p><div class="kr"><button class="tb" id="del-cancel">Cancel</button><button class="mi action-danger" id="del-confirm">Delete download</button></div>',()=>{bindSubBack(()=>playerMenu(t));$('#del-cancel').onclick=()=>playerMenu(t);$('#del-confirm').onclick=()=>deleteDownload(t)})}
+async function deleteDownload(t){
+ const local=lib.find(x=>x.id===t.id&&x.blob);if(!local){toast('No app download to delete');closeMod();return}
+ if(downloadJobs.has(t.id)||localStages.has(t.id)||nativePending){toast('Audio is being prepared. Try again after it starts.');return}
+ const id=t.id,info=metadata(local),oldId=queue[idx]?.id,wasCurrent=oldId===id;
+ try{
+  await dbDel(id);lib=lib.filter(x=>x.id!==id);
+  // Keep playlist metadata and favourites, but remove the offline audio copy.
+  for(const n in pls)pls[n]=pls[n].map(v=>(typeof v==='string'?v:v.id)===id?info:v);
+  savePl();if(favoriteTracks[id]){favoriteTracks[id]=info;LS.set('musiky_fav_tracks',JSON.stringify(favoriteTracks))}
+  nativeSyncSerial++;const staged=localKeys.get(id)||'';localKeys.delete(id);const art=aurl.get(id);if(art)URL.revokeObjectURL(art);aurl.delete(id);
+  if(native){if(wasCurrent)native.pause();native.removeDownload(id,staged)}
+  else if(wasCurrent){au.pause();au.removeAttribute('src');au.load();if(objUrl){URL.revokeObjectURL(objUrl);objUrl=null}}
+  // Remove this item from the active queue so an old staged file cannot keep playing.
+  queue.splice(0,queue.length,...queue.filter(x=>x.id!==id));idx=wasCurrent?Math.min(idx,queue.length-1):queue.findIndex(x=>x.id===oldId);
+  if(wasCurrent){nativeEpoch++;nativeLastId='';au.paused=true;if(queue[idx])renderPlayingTrack(queue[idx]);else{$('#mini').classList.remove('on');$('#sheet').classList.remove('open');$('#ti').textContent='Nothing playing';$('#ar').textContent='';heartUpdate();syncDownloadButton(null)}}
+  else if(queue[idx])syncDownloadButton(queue[idx]);renderQ();persistQueue();closeMod();renderHome();renderPl();toast('Download deleted')
+ }catch(e){toast('Could not delete download')}
+}
+$('#player-more').innerHTML=ic('more',22);$('#player-more').onclick=()=>playerMenu();
+
 document.addEventListener('click',e=>{const a=e.target.closest('[data-artist]');if(a){e.preventDefault();e.stopPropagation();artistPage(a.dataset.artist)}},true);
 heartUpdate();
 // One shared handler for Android hardware/gesture Back and browser history.
