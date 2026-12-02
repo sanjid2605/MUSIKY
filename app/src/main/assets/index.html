@@ -364,7 +364,7 @@ const thumb=(t,cls='c')=>{const a=artOf(t);return a?`<img class="${cls}" data-ar
 let pageTrail=[];let activePage='home';let backGoing=false;
 function go(p){if(p!==activePage){if(!backGoing)pageTrail.push(activePage);if(pageTrail.length>50)pageTrail.shift();activePage=p}['home','pl','my','settings'].forEach(x=>{$('#pg-'+x).classList.toggle('on',x===p);$('#n-'+x).classList.toggle('on',x===p)});$('#sbtn').style.display=p==='settings'?'none':'';scrollTo(0,0);if(p==='pl')renderPl();if(p==='home'){renderHomeCars();loadRecs();loadTrend()}if(p==='settings')renderSettings()}
 ['home','pl','my','settings'].forEach(p=>$('#n-'+p).onclick=()=>{if(p==='pl')curPl=null;go(p)});
-const openSheet=()=>{$('#sheet').classList.add('open');renderQ()};
+const openSheet=()=>{$('#sheet').classList.add('open');renderQ();if(queue[idx])relatedFor(queue[idx],true)};
 $('#min').onclick=()=>$('#sheet').classList.remove('open');
 $('#mini').onclick=e=>{if(!e.target.closest('#mpp'))openSheet()};
 let modalBack=null;function mod(h,bind){$('#mod').classList.remove('tour-overlay');modalBack=null;$('#box').onclick=null;$('#box').innerHTML=h;$('#box').scrollTop=0;$('#mod').classList.add('on');bind&&bind()}
@@ -400,8 +400,8 @@ function scheduleHomeRender(){if(homePaintTimer!==null)return;homePaintTimer=set
 const sectionMarkupCache=new Map();
 function renderHomeCars(){
  favs=favList();homeHistory=recentTracks();
- const tr=trend.length?carousel('tr','Featured',trend,'tr'):'<div class="section-head"><h3>Featured</h3></div><div class="empty">'+esc(tBusy?'Loading new releases…':tMsg||'No verified new releases found.')+'</div>';
- const featured=tr.replace('<div class="section-head"><h3>Featured</h3>','<div class="section-head"><h3>Featured</h3><button class="tb section-refresh" data-a="retry" aria-busy="'+tBusy+'" aria-label="Refresh Featured">'+ic('refresh',15)+'</button>')+(tBusy&&trend.length?'<div class="history-note">Checking for new releases…</div>':'');
+ const tr=trend.length?carousel('tr','Featured',trend,'tr'):'<div class="section-head"><h3>Featured</h3></div><div class="empty">'+esc((tBusy||!featuredLoaded||featuredRetryTimer)?'Loading recent releases…':tMsg||'Recent releases are temporarily unavailable.')+'</div>';
+ const featured=tr.replace('<div class="section-head"><h3>Featured</h3>','<div class="section-head"><h3>Featured</h3><button class="tb section-refresh" data-a="retry" aria-busy="'+tBusy+'" aria-label="Refresh Featured">'+ic('refresh',15)+'</button>')+(trend.length?'<div class="history-note">'+esc(tBusy?'Checking for new releases…':featuredStatus||'Recent releases')+'</div>':'');
  const history=carousel('hi','History',homeHistory.slice(0,40),'hi','Songs you listen to will appear here.');
  const recommendations=carousel('rc','You might like',recs,'rc',recBusy?'Finding other songs by this artist…':recSig?'No matching artist songs found.':'Play a song to discover more from its artist.').replace('<div class="section-head"><h3>You might like</h3>','<div class="section-head"><h3>You might like</h3><button class="tb section-refresh" data-a="retry-recs" aria-busy="'+recBusy+'" aria-label="Refresh recommendations">'+ic('refresh',15)+'</button>');
  const root=$('#home');for(const [key,html] of [['featured',featured],['history',history],['recs',recommendations]]){
@@ -461,7 +461,7 @@ function sortedLibraryMarkup(items,ctx,action){const sorted=sortedSongs(items);i
 const favoriteIds=(()=>{try{return JSON.parse(LS.get('musiky_favs')||'[]')}catch(e){return []}})();
 function stored(k,fallback){try{return JSON.parse(LS.get(k)||'null')??fallback}catch(e){return fallback}}
 const favoriteTracks=stored('musiky_fav_tracks',{}),favoriteExcluded=stored('musiky_fav_excluded',[]),followed=stored('musiky_followed',[]),historyItems=stored('musiky_history',[]);
-const metadata=t=>({id:t.id,title:t.title,artist:t.artist,album:t.album,art:t.art,url:t.url,ia:t.ia,nativeUri:t.nativeUri,language:t.language,saavnId:t.saavnId,artistRefs:t.artistRefs,releaseDate:t.releaseDate,playCount:t.playCount,albumId:t.albumId,sourceType:t.sourceType,featuredSource:t.featuredSource});
+const metadata=t=>({id:t.id,title:t.title,artist:t.artist,album:t.album,art:t.art,url:t.url,ia:t.ia,nativeUri:t.nativeUri,language:t.language,saavnId:t.saavnId,artistRefs:t.artistRefs,releaseDate:t.releaseDate,releaseYear:t.releaseYear,playCount:t.playCount,albumId:t.albumId,sourceType:t.sourceType,featuredSource:t.featuredSource});
 function historyWrite(items){if(!db||!items.length)return Promise.resolve(false);return new Promise(resolve=>{try{const tx=db.transaction('history','readwrite'),store=tx.objectStore('history');items.forEach(t=>store.put(t));tx.oncomplete=()=>resolve(true);tx.onerror=tx.onabort=()=>resolve(false)}catch(e){resolve(false)}})}
 async function migrateHistory(){const old=historyItems.slice();if(!db)return;const all=await new Promise(resolve=>{try{const q=db.transaction('history','readonly').objectStore('history').getAll();q.onsuccess=()=>resolve(q.result);q.onerror=()=>resolve([])}catch(e){resolve([])}});const byId=new Map();for(const t of [...all,...Object.values(pc).map(x=>x?.t).filter(Boolean).map(t=>({...t,at:0})),...old]){if(t?.id&&(!byId.has(t.id)||(+t.at||0)>=(+byId.get(t.id).at||0)))byId.set(t.id,t)}historyItems.splice(0,historyItems.length,...[...byId.values()].sort((a,b)=>(b.at||0)-(a.at||0)));if(await historyWrite(historyItems))try{localStorage.removeItem('musiky_history')}catch(e){}}
 function recordHistory(t){const i=historyItems.findIndex(x=>x.id===t.id);if(i>=0)historyItems.splice(i,1);const item={...metadata(t),at:Date.now()};historyItems.unshift(item);historyWrite([item]).then(ok=>{if(!ok)LS.set('musiky_history',JSON.stringify(historyItems))});scheduleHomeRender()}
@@ -644,11 +644,11 @@ function mapSaavn(s){
  const art=pickArtwork(d.image)||pickArtwork(d.images)||pickArtwork(d.artwork)||pickArtwork(d.album?.image)||pickArtwork(d.album?.images)||pickArtwork(d.more_info?.image)||pickArtwork(d.more_info?.album_image)||'';
  const direct=typeof d.url==='string'&&/^https:\/\//i.test(d.url)&&/\.(mp3|m4a|aac|ogg|flac)(\?|$)/i.test(d.url)?d.url:'';const audio=pickUrl(d.downloadUrl)||pickUrl(d.download_url)||pickUrl(d.mediaUrl)||pickUrl(d.media_url)||pickUrl(d.more_info?.download_url)||pickUrl(d.more_info?.media_url)||direct;
  const id=d.id||d.songId||d.perma_url||d.url||((d.name||d.title||'song')+'_'+artists);
- return {id:'j_'+id,title:d.name||d.title||(typeof d.song==='string'?d.song:'')||'Unknown title',artist:artists,artistRefs,album:d.album?.name||(typeof d.album==='string'?d.album:'')||d.more_info?.album||'',art,url:audio,saavnId:d.id||d.songId||'',language:d.language||d.lang||d.more_info?.language||'',playCount:Number(d.playCount||d.play_count||d.more_info?.playCount||0),releaseDate:d.releaseDate||d.release_date||d.more_info?.release_date||'',albumId:String(d.album?.id||d.album_id||d.more_info?.album_id||''),sourceType:String(d.type||'song').toLowerCase()};
+ return {id:'j_'+id,title:d.name||d.title||(typeof d.song==='string'?d.song:'')||'Unknown title',artist:artists,artistRefs,album:d.album?.name||(typeof d.album==='string'?d.album:'')||d.more_info?.album||'',art,url:audio,saavnId:d.id||d.songId||'',language:d.language||d.lang||d.more_info?.language||'',playCount:Number(d.playCount||d.play_count||d.more_info?.playCount||0),releaseDate:d.releaseDate||d.release_date||d.more_info?.release_date||d.album?.releaseDate||d.album?.release_date||'',releaseYear:String(d.year||d.releaseYear||d.release_year||d.more_info?.year||d.album?.year||''),albumId:String(d.album?.id||d.album_id||d.more_info?.album_id||''),sourceType:String(d.type||'song').toLowerCase()};
 }
 async function fetchMusicJson(url){const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),8500);try{const r=await fetch(url,{signal:ctl.signal,cache:'no-store'});if(!r.ok)throw Error('Music API returned '+r.status);const j=await r.json();if(j.success===false||j.status===false)throw Error(j.message||'Music API failed');return j}finally{clearTimeout(timer)}}
 function saavnJson(path){return fetchMusicJson(SAAVN_API+path)}
-function providerList(j){return [j?.data?.results,j?.data?.songs?.results,j?.data?.songs?.data,j?.data?.songs,j?.data?.artists?.results,j?.data?.artists,j?.data?.items,j?.results,j?.songs?.results,j?.songs?.data,j?.songs,j?.artists?.results,j?.artists,j?.items,j?.data,j].find(Array.isArray)||[]}
+function providerList(j){return [j?.data?.results,j?.data?.songs?.results,j?.data?.songs?.data,j?.data?.songs,j?.data?.artists?.results,j?.data?.artists,j?.data?.albums?.results,j?.data?.albums,j?.data?.playlists?.results,j?.data?.playlists,j?.data?.items,j?.results,j?.songs?.results,j?.songs?.data,j?.songs,j?.artists?.results,j?.artists,j?.albums?.results,j?.albums,j?.playlists?.results,j?.playlists,j?.items,j?.data,j].find(Array.isArray)||[]}
 async function saavnSearchPage(q,limit=20,page=0){const j=await saavnJson('/api/search/songs?query='+encodeURIComponent(q)+'&page='+page+'&limit='+limit);return providerList(j).map(mapSaavn).filter(t=>t.title&&t.url)}
 async function saavnSearch(q,limit=20){return saavnSearchPage(q,limit,0)}
 
@@ -898,30 +898,67 @@ function sync(){
 }
 const findSong=id=>lib.find(x=>x.id===id)||results.find(x=>x.id===id)||trend.find(x=>x.id===id)||recs.find(x=>x.id===id)||favs.find(x=>x.id===id)||historyItems.find(x=>x.id===id)||favoriteTracks[id]||discoveryTracks.find(x=>x.id===id)||queue.find(x=>x.id===id)||Object.values(pls).flat().map(v=>typeof v==='string'?lib.find(x=>x.id===v):v).find(x=>x&&x.id===id);
 const onAct=t=>btn('p',t.id,'play',20)+btn('save',t.id,lib.some(x=>x.id===t.id)?'downloaded':'dl',22)+btn('addpl',t.id,'plus',20);
-const FEATURED_MAX_AGE=60*86400000;
-let featuredCheckedAt=0,featuredLoaded=false;
+const FEATURED_MAX_AGE=365*86400000;
+let featuredCheckedAt=0,featuredLoaded=false,featuredRetryTimer=null,featuredRetryCount=0,featuredStatus='';
 function releaseStamp(t){const raw=String(t.releaseDate||'');if(!/^\d{4}-\d{2}-\d{2}/.test(raw))return 0;const ms=Date.parse(raw);return Number.isFinite(ms)&&ms<=Date.now()+86400000?ms:0}
 function validFeatured(t){return !!(t.saavnId&&t.url&&/^https:\/\//i.test(t.url)&&t.title&&t.title!=='Unknown title'&&artistKeys(t).length&&!variant(t)&&(!t.sourceType||t.sourceType==='song'))}
-function freshFeatured(items,now=Date.now()){const best=new Map();for(const t of items){const stamp=releaseStamp(t),key=recTitle(t);if(!key||!validFeatured(t)||!stamp||now-stamp>FEATURED_MAX_AGE||stamp>now)continue;const prev=best.get(key);if(!prev||originalScore(t)>originalScore(prev))best.set(key,t)}const sorted=[...best.values()].sort((a,b)=>releaseStamp(b)-releaseStamp(a)||originalScore(b)-originalScore(a)),counts={},out=[];for(const t of sorted){const k=artistKeys(t)[0];if((counts[k]||0)>=5)continue;counts[k]=(counts[k]||0)+1;out.push({...t,art:pickArtwork(t.art)});if(out.length===60)break}return out}
-async function featuredPlaylist(language){const j=await saavnJson('/api/search/playlists?query='+encodeURIComponent('new releases '+language)+'&limit=8');const choices=providerList(j).filter(x=>x.id&&/\b(new releases|new music|new songs|latest releases|latest songs|fresh hits)\b/i.test(x.name||x.title||'')&&!/remix|lofi|karaoke|cover/i.test(x.name||x.title||''));const out=[];for(const p of choices.slice(0,2)){try{const j=await saavnJson('/api/playlists?id='+encodeURIComponent(p.id)+'&page=0&limit=40');out.push(...providerList(j).map(mapSaavn).filter(validFeatured))}catch(e){}}return out}
-async function loadTrend(force=false){
- if(!featuredLoaded){featuredLoaded=true;try{trend=freshFeatured(JSON.parse(LS.get('musiky_featured_cache_v2')||'[]'));featuredCheckedAt=+(LS.get('musiky_featured_checked_v2')||0)}catch(e){}}
- if(tBusy){if(force)toast('Checking for new releases…');return}
- if(!force&&Date.now()-featuredCheckedAt<(trend.length?1800000:60000))return;
- if(force){for(const k of recCache.keys())if(k.startsWith('artist:')&&k.includes(':latest:'))recCache.delete(k);toast('Checking for new releases…')}
- tBusy=true;tMsg='';scheduleHomeRender();const before=trend.map(t=>t.id).join('|'),old=trend.slice(),candidates=[];
- const add=list=>{candidates.push(...list.filter(validFeatured));const next=freshFeatured(candidates);if(next.length)trend=next;scheduleHomeRender()};
- const langs=[...new Set([...Object.values(pc).map(v=>v?.t?.language).filter(Boolean).reverse().slice(0,2),'Hindi','Bengali','English'])].slice(0,4);
- const seeds=listeningArtists(queue[idx]).slice(0,4);
- // Do not use generic "trending songs" search or unrelated provider artwork as a new-release feed.
- const jobs=[...langs.map(l=>()=>featuredPlaylist(l)),...seeds.map(({name,t})=>()=>artistCatalog(name,t,'latest'))];
- let cursor=0;await Promise.all(Array.from({length:3},async()=>{while(cursor<jobs.length){try{add(await jobs[cursor++]())}catch(e){}}}));
- const ids=[...new Set(candidates.filter(t=>!releaseStamp(t)).map(t=>t.saavnId))].slice(0,30);
- for(let i=0;i<ids.length;i+=10){try{const requested=ids.slice(i,i+10);const data=await saavnJson('/api/songs?ids='+encodeURIComponent(requested.join(',')));add(providerList(data).map(mapSaavn).filter(t=>requested.includes(t.saavnId)))}catch(e){}}
- const next=freshFeatured(candidates);trend=next.length?next:freshFeatured(old);featuredCheckedAt=Date.now();tBusy=false;tMsg=trend.length?'':'No verified recent releases available. Tap refresh to try again.';
- try{LS.set('musiky_featured_cache_v2',JSON.stringify(trend.map(metadata)));LS.set('musiky_featured_checked_v2',String(featuredCheckedAt))}catch(e){}scheduleHomeRender();
- if(force)toast(!next.length?'No new releases available from the provider':before===trend.map(t=>t.id).join('|')?'Featured is up to date':'Featured refreshed')
+function featuredRank(t,now=Date.now()){
+ const date=releaseStamp(t),year=Number(t.releaseYear),currentYear=new Date(now).getFullYear();
+ if(date)return date<=now&&now-date<=FEATURED_MAX_AGE?{tier:3,stamp:date}:null;
+ if(Number.isInteger(year)&&year>=currentYear-1&&year<=currentYear)return {tier:2,stamp:Date.UTC(year,0,1)};
+ // A provider's named new-release collection may contain undated songs. Keep these after dated releases, never invent dates.
+ if(t.featuredSource==='new-release-playlist'||t.featuredSource==='latest-artist')return {tier:1,stamp:0};
+ return null;
 }
+function freshFeatured(items,now=Date.now()){
+ const best=new Map();for(const t of items){const key=recTitle(t),rank=featuredRank(t,now);if(!key||!validFeatured(t)||!rank)continue;
+  const old=best.get(key);if(!old||rank.tier>old.rank.tier||(rank.tier===old.rank.tier&&(rank.stamp>old.rank.stamp||(rank.stamp===old.rank.stamp&&originalScore(t)>originalScore(old.t)))))best.set(key,{t,rank})}
+ return [...best.values()].sort((a,b)=>b.rank.tier-a.rank.tier||b.rank.stamp-a.rank.stamp||originalScore(b.t)-originalScore(a.t)).map(({t})=>({...t,art:pickArtwork(t.art)}));
+}
+function featuredLabel(list){return list.some(t=>featuredRank(t)?.tier<3)?'Recent releases · includes provider picks without exact dates':'Recent releases · newest first'}
+async function featuredPlaylist(language,page=0){
+ const j=await saavnJson('/api/search/playlists?query='+encodeURIComponent('new releases '+language)+'&limit=10');
+ const choices=providerList(j).filter(x=>x.id&&/\b(new releases|new music|new songs|latest releases|latest songs|fresh hits|new music friday|fresh music)\b/i.test(x.name||x.title||'')&&!/remix|lofi|karaoke|cover/i.test(x.name||x.title||''));
+ const batches=await Promise.allSettled(choices.slice(0,3).map(async p=>{const j=await saavnJson('/api/playlists?id='+encodeURIComponent(p.id)+'&page='+page+'&limit=50');return providerList(j).map(mapSaavn).map(t=>({...t,featuredSource:'new-release-playlist'})).filter(validFeatured)}));
+ return batches.flatMap(x=>x.status==='fulfilled'?x.value:[]);
+}
+async function recentSearch(language,page=0){
+ const year=new Date().getFullYear();
+ const results=await saavnSearchPage('new '+language+' songs '+year,40,page);
+ // Search results must actually carry a recent release date or year; the query alone is not evidence of recency.
+ return results.filter(t=>{const rank=featuredRank(t);return rank&&rank.tier>=2});
+}
+function clearFeaturedRetry(){if(featuredRetryTimer!==null){clearTimeout(featuredRetryTimer);featuredRetryTimer=null}}
+function scheduleFeaturedRetry(){if(featuredRetryTimer!==null||featuredRetryCount>=3)return;const wait=[2500,8000,20000][featuredRetryCount++];featuredRetryTimer=setTimeout(()=>{featuredRetryTimer=null;loadTrend(false,true)},wait);scheduleHomeRender()}
+async function loadTrend(force=false,retry=false){
+ if(!featuredLoaded){featuredLoaded=true;try{trend=freshFeatured(JSON.parse(LS.get('musiky_featured_cache_v3')||LS.get('musiky_featured_cache_v2')||'[]'));featuredCheckedAt=+(LS.get('musiky_featured_checked_v3')||0);featuredStatus=featuredLabel(trend)}catch(e){}}
+ if(tBusy){if(force)toast('Checking for new releases…');return}
+ if(!force&&!retry&&trend.length>=20&&Date.now()-featuredCheckedAt<1800000){scheduleHomeRender();return}
+ if(!force&&!retry&&featuredCheckedAt&&Date.now()-featuredCheckedAt<60000){if(trend.length<20)scheduleFeaturedRetry();scheduleHomeRender();return}
+ clearFeaturedRetry();
+ if(force){featuredRetryCount=0;for(const k of recCache.keys())if(k.startsWith('artist:')&&k.includes(':latest:'))recCache.delete(k);toast('Checking for new releases…')}
+ tBusy=true;tMsg='';scheduleHomeRender();const before=trend.map(t=>t.id).join('|'),old=trend.slice(),candidates=[...old];
+ const add=list=>{candidates.push(...list.filter(validFeatured));const next=freshFeatured(candidates);if(next.length){trend=next;featuredStatus=featuredLabel(trend)}scheduleHomeRender()};
+ try{
+  const langs=[...new Set([...Object.values(pc).map(v=>v?.t?.language).filter(Boolean).reverse().slice(0,2),'Hindi','Bengali','English','Punjabi','Tamil','Telugu'])];
+  const seeds=listeningArtists(queue[idx]).slice(0,5);
+  const jobs=[...langs.map(l=>()=>featuredPlaylist(l)),...langs.map(l=>()=>recentSearch(l)),...seeds.map(({name,t})=>async()=>(await artistCatalog(name,t,'latest',0)).map(x=>({...x,featuredSource:'latest-artist'})))];
+  let cursor=0;async function run(jobs){cursor=0;await Promise.all(Array.from({length:3},async()=>{while(cursor<jobs.length){const job=jobs[cursor++];try{add(await job())}catch(e){}}}))}
+  await run(jobs);
+  // A sparse first page is topped up with more catalog pages, not an artificial song-count or date cap.
+  if(trend.length<35)await run([...langs.slice(0,4).map(l=>()=>featuredPlaylist(l,1)),...langs.slice(0,4).map(l=>()=>recentSearch(l,1)),...seeds.map(({name,t})=>async()=>(await artistCatalog(name,t,'latest',1)).map(x=>({...x,featuredSource:'latest-artist'})))]);
+  const ids=[...new Set(candidates.filter(t=>!releaseStamp(t)&&!t.releaseYear).map(t=>t.saavnId))].slice(0,30);
+  for(let i=0;i<ids.length;i+=10){try{const requested=ids.slice(i,i+10),data=await saavnJson('/api/songs?ids='+encodeURIComponent(requested.join(',')));add(providerList(data).map(mapSaavn).filter(t=>requested.includes(t.saavnId)))}catch(e){}}
+ }finally{
+  trend=freshFeatured(candidates);featuredStatus=featuredLabel(trend);featuredCheckedAt=Date.now();tBusy=false;
+  tMsg=trend.length?'':'Recent releases are temporarily unavailable. Try again when connected.';
+  if(trend.length){try{LS.set('musiky_featured_cache_v3',JSON.stringify(trend.map(metadata)));LS.set('musiky_featured_checked_v3',String(featuredCheckedAt))}catch(e){}}
+  if(trend.length<20)scheduleFeaturedRetry();else featuredRetryCount=0;
+  scheduleHomeRender();if(force)toast(!trend.length?'No recent releases available from the provider':before===trend.map(t=>t.id).join('|')?'Featured is up to date':'Featured refreshed')
+ }
+}
+window.addEventListener('online',()=>{featuredRetryCount=0;loadTrend(false,true)});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(trend.length<20){featuredRetryCount=0;loadTrend(false,true)}else loadTrend()}});
 
 const cleanT=s=>String(s||'').replace(/[\(\[].*?[\)\]]/g,'').replace(/\b(feat|ft)\.?.*$/i,'').replace(/\s+/g,' ').trim();
 async function findLy(t){
@@ -962,7 +999,7 @@ $('#srch').onclick=e=>{
 const toggleAdd=()=>$('#addm').classList.toggle('on');
 $('#addm').onclick=e=>{const o=e.target.closest('[data-k]');if(o){const k=o.dataset.k;toggleAdd();if(k==='songs'){if(native)native.importAudio();else $('#f').click()}else if(k==='folder'){if(native)native.importFolder();else $('#fd').click()}else{curPl=null;newPl(()=>go('pl'))}}else if(e.target.id==='addm')toggleAdd()};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&window.musikyBack){e.preventDefault();window.musikyBack()}});
-dbReady.then(async()=>{lib=(await dbAll()).map(o=>{if(o.artist==='Local file')o.artist='';if(!Number.isFinite(+o.dateAdded))o.dateAdded=0;if(!o.folderPath)o.folderPath='';return o});try{const saved=JSON.parse(LS.get('musiky_queue')||'null');if(saved?.queue?.length){queue=saved.queue.map(t=>lib.find(x=>x.id===t.id)||t);idx=Math.max(0,Math.min(saved.idx||0,queue.length-1));}}catch(e){}await migrateHistory();migrateFavoritePlaylist();renderHome();renderPl();nativeReady=true;if(native)nativePoll();loadRecs(queue[idx]);if(!LS.get('musiky_tour_done'))showTour(0,true)});renderHome();loadRecs();setTimeout(()=>loadTrend(),800);
+dbReady.then(async()=>{lib=(await dbAll()).map(o=>{if(o.artist==='Local file')o.artist='';if(!Number.isFinite(+o.dateAdded))o.dateAdded=0;if(!o.folderPath)o.folderPath='';return o});try{const saved=JSON.parse(LS.get('musiky_queue')||'null');if(saved?.queue?.length){queue=saved.queue.map(t=>lib.find(x=>x.id===t.id)||t);idx=Math.max(0,Math.min(saved.idx||0,queue.length-1));}}catch(e){}await migrateHistory();migrateFavoritePlaylist();renderHome();renderPl();nativeReady=true;if(native)nativePoll();loadRecs(queue[idx]);if(!trend.length&&!tBusy)loadTrend(false,true);if(!LS.get('musiky_tour_done'))showTour(0,true)});renderHome();loadRecs();loadTrend();
 
 // MUSIKY lightweight feature pack (keeps assets out of the APK)
 function saveFavorites(){LS.set('musiky_favs',JSON.stringify(favoriteIds))}
