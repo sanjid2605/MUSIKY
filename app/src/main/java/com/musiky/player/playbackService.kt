@@ -50,12 +50,12 @@ class PlaybackService : MediaSessionService() {
                 bands.put(JSONObject().put("hz", e.getCenterFreq(i.toShort()) / 1000)
                     .put("value", e.getBandLevel(i.toShort()).toInt()))
             }
-            e.enabled = p.getBoolean("eq", false)
+            e.setEnabled(p.getBoolean("eq", false))
             state.put("eq", e.enabled).put("bands", bands).put("min", range[0].toInt()).put("max", range[1].toInt())
         } }
         runCatching { bass?.let { b ->
             if (b.strengthSupported) b.setStrength(p.getInt("bass", 0).coerceIn(0, 1000).toShort())
-            b.enabled = p.getInt("bass", 0) > 0
+            b.setEnabled(p.getInt("bass", 0) > 0)
             state.put("bass", if (b.enabled) b.roundedStrength.toInt() else 0).put("bassAdjustable", b.strengthSupported)
         } }
         effectsState = state.toString()
