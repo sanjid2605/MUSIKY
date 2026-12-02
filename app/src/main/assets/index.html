@@ -210,6 +210,7 @@ html[data-theme=white] .sortbar select{background:rgba(0,0,0,.05);color:var(--tx
 
 html,body{overflow-x:hidden;overscroll-behavior-x:none}.pg.on,.it,.blob{animation:none!important}#sheet{transition:transform .22s ease-out}body::after{box-shadow:inset 0 0 0 1px var(--bd)}#bgart{filter:blur(28px) brightness(.52);transition:none;will-change:auto}.blob{display:none}.car{scroll-behavior:auto;overscroll-behavior-x:contain}.it:active{transform:none}#mod.tour-overlay{align-items:center;padding:calc(env(safe-area-inset-top) + 12px) 12px calc(env(safe-area-inset-bottom) + 12px);box-sizing:border-box}#mod.tour-overlay #box{width:100%;max-width:520px;height:100%;max-height:100%;min-height:0;display:flex;flex-direction:column;overflow:hidden;border-radius:24px;padding:16px;box-sizing:border-box}#mod.tour-overlay #box>.mh,#mod.tour-overlay .tour-controls,#mod.tour-overlay .tour-dots,#mod.tour-overlay .tour-hint{flex:none}#mod.tour-overlay .tour-wrap{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}#mod.tour-overlay .tour-controls{margin-top:10px}#mod.tour-overlay .tour-screen{max-width:310px}#mod.tour-overlay .tour-copy h3{font-size:20px}#mod.tour-overlay .tour-dots{margin:5px 0}#mod.tour-overlay .tour-nav-btn{width:116px;padding:10px 12px}#box .eq-searchbar{display:flex;align-items:center;gap:10px;border:1px solid var(--bd);border-radius:14px;background:rgba(125,125,125,.10);padding:0 12px;height:46px;margin:0 0 14px;color:var(--dim)}#box .eq-searchbar input{appearance:none;-webkit-appearance:none;flex:1;min-width:0;width:auto;border:0;outline:0;background:transparent;color:var(--tx);font:inherit;font-size:15px;padding:10px 0;margin:0}#eq-search::-webkit-search-cancel-button{appearance:none;-webkit-appearance:none;display:none}.eq-player .eq-remove{align-self:flex-start;padding:4px;color:var(--dim)}[hidden]{display:none!important}.home-section{min-width:0}.section-refresh{margin-left:auto}.history-note{font-size:12px;color:var(--dim)}
 #mini.glass,nav.glass{background:linear-gradient(135deg,hsl(var(--h) calc(40% * var(--sm)) 15%),#141419);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);opacity:1}html[data-theme=white] #mini.glass,html[data-theme=white] nav.glass{background:#f5f5f7;color:#111}html[data-theme=black] #mini.glass,html[data-theme=black] nav.glass{background:#121212}#box .playlist-name-field{box-sizing:border-box;display:flex;align-items:center;gap:10px;border:1px solid var(--bd);border-radius:14px;padding:0 12px;background:rgba(125,125,125,.1);margin:16px 0}#box .playlist-name-field input{appearance:none;-webkit-appearance:none;background:transparent;color:var(--tx);border:none;outline:none;font:inherit;min-width:0;margin:0;padding:14px 0}#box .playlist-name-field:focus-within{border-color:var(--ac)}.playlist-dialog-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:15px}.playlist-dialog-actions button{padding:12px 20px;border-radius:22px}.search-kinds{display:flex;gap:7px;padding:0 0 12px}.search-kinds button{color:var(--tx);background:rgba(125,125,125,.1);border:1px solid var(--bd);border-radius:999px;padding:7px 14px;font-weight:600}.search-kinds button.on{background:var(--ac);color:var(--onac);border-color:var(--ac)}.artist-result .c{border-radius:50%}.section-refresh[aria-busy=true] svg{animation:spin .85s linear infinite}
+#qrow{scroll-behavior:auto;overflow-anchor:none;overscroll-behavior-y:contain}#qrow .qc{height:42px;box-sizing:border-box;flex-shrink:0}#qrow .qc .c{flex:0 0 34px}#qrow .qc .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#qrow .queue-cycle{display:block}#qrow .qc .m{min-width:0}
 </style></head>
 <body>
 <div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div id="bgart"></div>
@@ -769,29 +770,75 @@ function renderPlayingTrack(t){
 }
 function pickNext(){const n=queue.length;if(n<2){nx=idx;return}if(shuf){do{nx=Math.floor(Math.random()*n)}while(nx===idx)}else nx=(idx+1)%n}
 // queue: full scrollable list (thumbnail + name), auto-scrolls to the current song
-function renderQ(keep){
- const n=queue.length,q=$('#qrow');pickNext();
- if(n<2||idx<0){q.innerHTML='';q.style.display='none';return}
- q.style.display='block';const sv=q.scrollTop;
- q.innerHTML=queue.map((t,i)=>`<div class="qc${i===idx?' cur':''}" data-q="${i}">${thumb(t)}<div class="m"><div class="n">${esc(short(t.title))}</div></div></div>`).join('');
- const c=q.querySelector('.cur');
- if(keep)q.scrollTop=sv;else if(c)requestAnimationFrame(()=>{q.scrollTop=Math.max(0,c.offsetTop-12)});
-}
-$('#qrow').onclick=e=>{const q=e.target.closest('[data-q]');if(q)play(+q.dataset.q)};
-// related songs (same artist / similar title) are added after the current queue
-const relDone=new Set();
-async function relatedFor(t){
- if(t.blob||t.nativeUri||String(t.id).startsWith('l_'))return;
- const list=queue,artists=artistKeys(t),key=artists.join('|');if(!key||relDone.has(key)||queue.length>=180)return;
- relDone.add(key);try{const names=artistNames(t).slice(0,2),batches=await Promise.all(names.flatMap(name=>[artistCatalog(name,t).catch(()=>[]),artistSearch(name,0).catch(()=>[])]));if(queue!==list||!queue.includes(t))return;const add=uniqueRec(batches.flat(),artists,queue).filter(x=>!queue.some(y=>y.id===x.id));if(add.length){queue.push(...add.slice(0,180-queue.length));renderQ(true);persistQueue();if(native)nativeSyncQueue()}}finally{relDone.delete(key)}
-}
-
-// slow auto-scroll of the song list; pauses while the user touches or scrolls it
-let qPause=0,qAcc=0;
+let queueVisualKey='',queueCycleHeight=0,queueScrollPos=0,queueFrame=0,queueLastTime=0,qPause=0,queueCycleCount=0,queueTouching=false;
 const qrEl=$('#qrow');
-['touchstart','touchmove','pointerdown','wheel','mousedown'].forEach(ev=>qrEl.addEventListener(ev,()=>{qPause=Date.now()+3500},{passive:true}));
-// Gentle queue auto-scroll only while the player is visible and idle. Stop at the end rather than jumping.
-setInterval(()=>{if(document.hidden||!$('#sheet').classList.contains('open')||$('#mod').classList.contains('on')||Date.now()<qPause||qrEl.scrollHeight<=qrEl.clientHeight+2)return;if(qrEl.scrollTop+qrEl.clientHeight<qrEl.scrollHeight-2)qrEl.scrollTop+=2},120);
+function visibleQueueRows(){
+ const current=queue[idx];if(!current)return [];
+ const local=!!(current.nativeUri||current.blob||String(current.id).startsWith('l_')),artists=artistKeys(current),album=normRec(current.album);
+ return queue.map((t,i)=>({t,i})).filter(({t,i})=>i===idx||(local?!!(t.nativeUri||t.blob||String(t.id).startsWith('l_')):!(t.nativeUri||t.blob||String(t.id).startsWith('l_'))&&(artistKeys(t).some(a=>artists.includes(a))||(album&&normRec(t.album)===album))));
+}
+function renderQ(keep){
+ pickNext();const entries=visibleQueueRows(),q=qrEl;
+ if(entries.length<2||idx<0){q.innerHTML='';q.style.display='none';queueVisualKey='';queueCycleHeight=0;return}
+ q.style.display='block';const oldHeight=queueCycleHeight,oldOffset=oldHeight?q.scrollTop%oldHeight:q.scrollTop;
+ const key=entries.map(({t,i})=>i+':'+t.id+':'+t.title).join('|');
+ if(key!==queueVisualKey||!q.firstElementChild){
+  const rows=entries.map(({t,i})=>'<div class="qc'+(i===idx?' cur':'')+'" data-q="'+i+'">'+thumb(t)+'<div class="m"><div class="n">'+esc(short(t.title))+'</div></div></div>').join('');
+  q.innerHTML='<div class="queue-cycle">'+rows+'</div><div class="queue-cycle" aria-hidden="true">'+rows+'</div><div class="queue-cycle" aria-hidden="true">'+rows+'</div>';
+  queueVisualKey=key;
+ }
+ q.querySelectorAll('[data-q]').forEach(el=>el.classList.toggle('cur',+el.dataset.q===idx));
+ queueCycleHeight=q.firstElementChild?.offsetHeight||0;
+ if(queueCycleHeight<=q.clientHeight){for(const child of [...q.children].slice(1))child.hidden=true;q.scrollTop=0;queueScrollPos=0;return}
+ for(const child of [...q.children].slice(1))child.hidden=false;
+ if(keep)queueScrollPos=Math.min(oldOffset,Math.max(0,queueCycleHeight-1));
+ else{const cur=q.firstElementChild.querySelector('.cur');queueScrollPos=cur?Math.max(0,cur.offsetTop-12):0}
+ q.scrollTop=queueScrollPos;queueLastTime=0;startQueueScroll();
+}
+qrEl.onclick=e=>{const row=e.target.closest('[data-q]');if(row)play(+row.dataset.q)};
+function pauseQueueScroll(){qPause=Date.now()+3500;queueScrollPos=qrEl.scrollTop;queueLastTime=0}
+['pointerdown','touchstart','touchmove','wheel','mousedown'].forEach(ev=>qrEl.addEventListener(ev,()=>{if(ev==='touchstart'||ev==='pointerdown')queueTouching=true;pauseQueueScroll()},{passive:true}));
+['pointerup','pointercancel','touchend','touchcancel'].forEach(ev=>window.addEventListener(ev,()=>{if(queueTouching){queueTouching=false;pauseQueueScroll()}},{passive:true}));
+function startQueueScroll(){if(!queueFrame)queueFrame=requestAnimationFrame(queueScrollTick)}
+function queueScrollTick(now){
+ queueFrame=0;
+ if(document.hidden||!$('#sheet').classList.contains('open')){queueLastTime=0;return}
+ queueFrame=requestAnimationFrame(queueScrollTick);
+ if(!queueCycleHeight||queueCycleHeight<=qrEl.clientHeight||$('#mod').classList.contains('on')||queueTouching||Date.now()<qPause){queueScrollPos=qrEl.scrollTop;queueLastTime=0;return}
+ if(!queueLastTime){queueLastTime=now;queueScrollPos=qrEl.scrollTop;return}
+ const elapsed=Math.min(50,now-queueLastTime);queueLastTime=now;
+ // Use elapsed frame time, preserve fractional movement and wrap to identical content.
+ queueScrollPos+=elapsed*0.024;
+ if(queueScrollPos>=queueCycleHeight){queueScrollPos%=queueCycleHeight;queueCycleCount++;if(queueCycleCount%2===0&&queue[idx])relatedFor(queue[idx],true)}
+ qrEl.scrollTop=queueScrollPos;
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)startQueueScroll()});
+const relatedQueues=new WeakMap();
+async function relatedFor(t,more=false){
+ if(!t||t.blob||t.nativeUri||String(t.id).startsWith('l_'))return;
+ const list=queue,names=artistNames(t).slice(0,3),artists=names.map(normRec),key=artists.join('|');if(!key)return;
+ let states=relatedQueues.get(list);if(!states){states=new Map();relatedQueues.set(list,states)}
+ let state=states.get(key);if(!state){state={busy:false,started:false,pages:names.map(name=>({name,page:0,done:false,seen:new Set(),failures:0}))};states.set(key,state)}
+ if(state.busy||state.pages.every(p=>p.done)||(!more&&state.started))return;
+ state.busy=true;const rounds=state.started?1:3;state.started=true;
+ try{
+  for(let round=0;round<rounds;round++){
+   if(queue!==list||!queue.includes(t))return;
+   const batches=await Promise.all(state.pages.filter(p=>!p.done).map(async p=>{
+    const page=p.page,settled=await Promise.allSettled([artistCatalog(p.name,t,'popularity',page),artistSearch(p.name,page)]);
+    if(settled.every(x=>x.status==='rejected')){p.failures++;return []}
+    const rows=settled.flatMap(x=>x.status==='fulfilled'?x.value:[]).filter(x=>artistKeys(x).includes(normRec(p.name)));
+    const fresh=rows.filter(x=>!p.seen.has(x.id));rows.forEach(x=>p.seen.add(x.id));p.page++;p.failures=0;
+    if(page>0&&!fresh.length&&settled.every(x=>x.status==='fulfilled'))p.done=true;
+    return fresh;
+   }));
+   if(queue!==list||!queue.includes(t))return;
+   const add=uniqueRec(batches.flat(),artists,queue).filter(x=>!queue.some(y=>y.id===x.id));
+   if(add.length){queue.push(...add);renderQ(true);persistQueue();if(native)nativeSyncQueue()}
+   if(state.pages.every(p=>p.done))break;
+  }
+ }finally{state.busy=false}
+}
 
 function media(t,a){
  if(!('mediaSession' in navigator))return;
@@ -946,7 +993,7 @@ function persistQueue(){try{LS.set('musiky_queue',JSON.stringify({queue:queue.ma
 const _playOriginal=play;play=function(i){_playOriginal(i);persistQueue()};
 // Queue reordering: drag a song row to another position.
 let dragQueueIndex=-1;
-const _renderQOriginal=renderQ;renderQ=function(keep){_renderQOriginal(keep);document.querySelectorAll('#qrow [data-q]').forEach(el=>{el.draggable=true;el.addEventListener('dragstart',()=>{dragQueueIndex=+el.dataset.q});el.addEventListener('dragover',e=>e.preventDefault());el.addEventListener('drop',e=>{e.preventDefault();const to=+el.dataset.q;if(dragQueueIndex<0||to===dragQueueIndex)return;const [m]=queue.splice(dragQueueIndex,1);queue.splice(to,0,m);if(idx===dragQueueIndex)idx=to;else if(dragQueueIndex<idx&&to>=idx)idx--;else if(dragQueueIndex>idx&&to<=idx)idx++;dragQueueIndex=-1;renderQ();persistQueue();if(native)nativeSyncQueue();toast('Queue updated')})})};
+const _renderQOriginal=renderQ;renderQ=function(keep){_renderQOriginal(keep);document.querySelectorAll('#qrow [data-q]').forEach(el=>{if(el.dataset.dragBound)return;el.dataset.dragBound='1';el.draggable=true;el.addEventListener('dragstart',()=>{dragQueueIndex=+el.dataset.q;queueTouching=true;pauseQueueScroll()});el.addEventListener('dragend',()=>{queueTouching=false;dragQueueIndex=-1;pauseQueueScroll()});el.addEventListener('dragover',e=>e.preventDefault());el.addEventListener('drop',e=>{e.preventDefault();const to=+el.dataset.q;if(dragQueueIndex<0||to===dragQueueIndex)return;const [m]=queue.splice(dragQueueIndex,1);queue.splice(to,0,m);if(idx===dragQueueIndex)idx=to;else if(dragQueueIndex<idx&&to>=idx)idx--;else if(dragQueueIndex>idx&&to<=idx)idx++;dragQueueIndex=-1;queueTouching=false;pauseQueueScroll();renderQ();persistQueue();if(native)nativeSyncQueue();toast('Queue updated')})})};
 // Restore a previous queue without autoplaying unexpectedly.
 // Queue restoration is performed after IndexedDB has loaded.
 
