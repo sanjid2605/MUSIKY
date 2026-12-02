@@ -269,7 +269,7 @@ const PH=ic('note',20);
 function phf(e){const d=document.createElement('div');d.className='c';d.innerHTML=PH;e.replaceWith(d)}
 // storage
 let db;
-const dbReady=new Promise(r=>{try{const q=indexedDB.open('musiky',1);q.onupgradeneeded=()=>q.result.createObjectStore('songs',{keyPath:'id'});q.onsuccess=()=>{db=q.result;r()};q.onerror=()=>r()}catch(e){r()}});
+const dbReady=new Promise(r=>{try{const q=indexedDB.open('musiky',2);q.onupgradeneeded=()=>{if(!q.result.objectStoreNames.contains('songs'))q.result.createObjectStore('songs',{keyPath:'id'});if(!q.result.objectStoreNames.contains('history'))q.result.createObjectStore('history',{keyPath:'id'})};q.onsuccess=()=>{db=q.result;r()};q.onerror=()=>r()}catch(e){r()}});
 const st=m=>db.transaction('songs',m).objectStore('songs');
 const dbAll=()=>new Promise(r=>{if(!db)return r([]);const q=st('readonly').getAll();q.onsuccess=()=>r(q.result);q.onerror=()=>r([])});
 const dbPut=o=>new Promise(r=>{if(!db)return r();const q=st('readwrite').put(o);q.onsuccess=q.onerror=()=>r()});
@@ -370,15 +370,15 @@ const closeMod=()=>{modalBack=null;$('#mod').classList.remove('on','tour-overlay
 $('#mod').onclick=e=>{if(e.target.id==='mod')closeMod()};
 // rows
 // home carousels: Trending, Your favorites (most played), You might like
-let favs=[],recs=[],recBusy=false,recSig='',pc={},acn={},qh=[];
+let favs=[],recs=[],homeHistory=[],homePaintTimer=null,recBusy=false,recSig='',pc={},acn={},qh=[];
 try{pc=JSON.parse(LS.get('musiky_pc'))||{}}catch(e){}
 try{acn=JSON.parse(LS.get('musiky_ac'))||{}}catch(e){}
 try{qh=JSON.parse(LS.get('musiky_q'))||[]}catch(e){}
 function count(t){
  recordHistory(t);
  const o=pc[t.id]||{n:0};o.n++;o.t={id:t.id,title:t.title,artist:t.artist||'',art:t.art||'',url:t.url||'',ia:t.ia||'',language:t.language||''};pc[t.id]=o;
- const ks=Object.keys(pc);if(ks.length>200)ks.sort((a,b)=>pc[a].n-pc[b].n).slice(0,50).forEach(k=>delete pc[k]);
- LS.set('musiky_pc',JSON.stringify(pc));
+ // Retain play counts rather than evicting tracks that are also in favourites.
+ LS.set('musiky_pc',JSON.stringify(pc));if(activePage==='pl')renderPl();
  const a=cleanT(t.artist);if(a){acn[a]=(acn[a]||0)+1;LS.set('musiky_ac',JSON.stringify(acn))}
 }
 function noteQ(q){if(!q)return;qh=[q,...qh.filter(x=>x!==q)].slice(0,8);LS.set('musiky_q',JSON.stringify(qh))}
@@ -394,14 +394,20 @@ const favList=()=>{
 function carousel(id,title,list,ctx,empty){
  return `<div class="section-head"><h3>${title}</h3>${list.length?`<button class="tb" data-viewall="${id}">View All</button>`:''}</div>`+(list.length?`<div class="car" id="car-${id}">`+list.map((t,i)=>`<div class="sq" data-ctx="${ctx}" data-i="${i}" data-id="${esc(t.id)}">${thumb(t,'sqi')}<div class="n">${esc(short(t.title))}</div><div class="a">${artistLinks(t)}</div><div class="acts">${btn('sq-play',t.id,'play',18)}${btn('save',t.id,lib.some(x=>x.id===t.id)?'downloaded':'dl',18)}</div></div>`).join('')+'</div>':`<div class="empty" style="padding:18px 8px">${empty||''}</div>`);
 }
+function scheduleHomeRender(){if(homePaintTimer!==null)return;homePaintTimer=setTimeout(()=>{homePaintTimer=null;renderHomeCars()},140)}
+const sectionMarkupCache=new Map();
 function renderHomeCars(){
- const keep={};document.querySelectorAll('#home .car').forEach(c=>keep[c.id]=c.scrollLeft);
- favs=favList();
- const trH=tBusy?'<div class="section-head"><h3>Featured</h3></div><div class="empty">Loading…</div>':trend.length?carousel('tr','Featured',trend,'tr'):`<div class="section-head"><h3>Featured</h3></div><div class="empty">${esc(tMsg||'Nothing to show.')}<br><button class="tb" data-a="retry" style="margin-top:10px">Retry</button></div>`;
- const favHead=`<div class="section-head"><h3>My Favorite</h3>${favs.length?'<button class="tb" data-a="fav-playlist">Play</button><button class="tb" data-viewall="fv">View All</button>':''}</div>`;
- $('#home').innerHTML=trH+favHead+(favs.length?`<div class="car" id="car-fv">`+favs.map((t,i)=>`<div class="sq" data-ctx="fv" data-i="${i}" data-id="${esc(t.id)}">${thumb(t,'sqi')}<div class="n">${esc(short(t.title))}</div><div class="a">${artistLinks(t)}</div><div class="acts">${btn('sq-play',t.id,'play',18)}${btn('save',t.id,lib.some(x=>x.id===t.id)?'downloaded':'dl',18)}</div></div>`).join('')+'</div>':'<div class="empty" style="padding:18px 8px">Songs you play at least twice will show up here.</div>')+carousel('rc','You might like',recs,'rc',recBusy?'Finding songs for you…':'Play or search songs from artists you like to get picks.');
- for(const k in keep){const c=document.getElementById(k);if(c)c.scrollLeft=keep[k]}
+ favs=favList();homeHistory=recentTracks();
+ const tr=trend.length?carousel('tr','Featured',trend,'tr'):'<div class="section-head"><h3>Featured</h3></div><div class="empty">'+esc(tBusy?'Loading new releases…':tMsg||'No verified new releases found.')+'</div>';
+ const featured=tr.replace('<div class="section-head"><h3>Featured</h3>','<div class="section-head"><h3>Featured</h3><button class="tb section-refresh" data-a="retry" aria-label="Refresh Featured">'+ic('refresh',15)+'</button>');
+ const history=carousel('hi','History',homeHistory.slice(0,40),'hi','Songs you listen to will appear here.');
+ const recommendations=carousel('rc','You might like',recs,'rc',recBusy?'Finding other songs by this artist…':'Play a song to discover more from its artist.');
+ const root=$('#home');for(const [key,html] of [['featured',featured],['history',history],['recs',recommendations]]){
+   let node=root.querySelector('[data-home-section="'+key+'"]');if(!node){node=document.createElement('section');node.className='home-section';node.dataset.homeSection=key;root.appendChild(node)}
+   if(sectionMarkupCache.get(key)===html&&node.children.length)continue;const old=node.querySelector('.car'),left=old?.scrollLeft||0;node.innerHTML=html;const car=node.querySelector('.car');if(car)car.scrollLeft=left;sectionMarkupCache.set(key,html)
+ }
 }
+
 let recGeneration=0,recCache=new Map();
 function normRec(v){return String(v||'').normalize('NFKC').toLowerCase().replace(/&amp;/g,'&').replace(/[\p{P}\p{S}]+/gu,' ').replace(/\s+/g,' ').trim()}
 function recTitle(t){return normRec(cleanT(t.title).replace(/\s*[-–:]\s*(?:remix|live|slowed|sped up|reprise|cover|lofi|instrumental|version|acoustic).*$/i,''))}
@@ -433,8 +439,9 @@ let cAcc=0;
  }
  requestAnimationFrame(cTick);
 })();
-const plSongs=()=>(pls[curPl]||[]).map(v=>typeof v==='string'?(lib.find(x=>x.id===v)||results.find(x=>x.id===v)||trend.find(x=>x.id===v)||queue.find(x=>x.id===v)||null):v).filter(Boolean);
-const ctxList=c=>c==='lib'?sortedSongs(lib):c==='res'?results:c==='loc'?locM:c==='tr'?trend:c==='fv'?favs:c==='rc'?recs:sortedSongs(plSongs());
+const FAVORITE_PLAYLIST='My Favorite';
+const plSongs=()=>curPl===FAVORITE_PLAYLIST?favList():(pls[curPl]||[]).map(v=>typeof v==='string'?(lib.find(x=>x.id===v)||results.find(x=>x.id===v)||trend.find(x=>x.id===v)||queue.find(x=>x.id===v)||null):v).filter(Boolean);
+const ctxList=c=>c==='lib'?sortedSongs(lib):c==='res'?results:c==='loc'?locM:c==='tr'?trend:c==='fv'?favs:c==='hi'?homeHistory.slice(0,40):c==='rc'?recs:sortedSongs(plSongs());
 const btn=(a,id,n,z=22)=>`<button class="ib ${n==='downloaded'?'saved-download':''}" ${n==='downloaded'?'aria-label="Available offline"':n==='dl'?'aria-label="Download"':''} data-a="${a}" data-id="${esc(id)}">${ic(n,z)}</button>`;
 function row(t,i,ctx,act){return `<div class="it" data-ctx="${ctx}" data-i="${i}" data-id="${esc(t.id)}" style="animation-delay:${Math.min(i,10)*35}ms">${thumb(t)}<div class="m"><div class="n">${esc(short(t.title))}</div><div class="a">${artistLinks(t)}</div></div>${act}</div>`}
 let songSort=LS.get('musiky_song_sort')||'name-asc';
@@ -447,7 +454,10 @@ const favoriteIds=(()=>{try{return JSON.parse(LS.get('musiky_favs')||'[]')}catch
 function stored(k,fallback){try{return JSON.parse(LS.get(k)||'null')??fallback}catch(e){return fallback}}
 const favoriteTracks=stored('musiky_fav_tracks',{}),favoriteExcluded=stored('musiky_fav_excluded',[]),followed=stored('musiky_followed',[]),historyItems=stored('musiky_history',[]);
 const metadata=t=>({id:t.id,title:t.title,artist:t.artist,album:t.album,art:t.art,url:t.url,ia:t.ia,nativeUri:t.nativeUri,language:t.language,saavnId:t.saavnId});
-function recordHistory(t){historyItems.unshift({...metadata(t),at:Date.now()});if(historyItems.length>1000)historyItems.length=1000;LS.set('musiky_history',JSON.stringify(historyItems))}
+function historyWrite(items){if(!db||!items.length)return Promise.resolve(false);return new Promise(resolve=>{try{const tx=db.transaction('history','readwrite'),store=tx.objectStore('history');items.forEach(t=>store.put(t));tx.oncomplete=()=>resolve(true);tx.onerror=tx.onabort=()=>resolve(false)}catch(e){resolve(false)}})}
+async function migrateHistory(){const old=historyItems.slice();if(!db)return;const all=await new Promise(resolve=>{try{const q=db.transaction('history','readonly').objectStore('history').getAll();q.onsuccess=()=>resolve(q.result);q.onerror=()=>resolve([])}catch(e){resolve([])}});const byId=new Map();for(const t of [...all,...Object.values(pc).map(x=>x?.t).filter(Boolean).map(t=>({...t,at:0})),...old]){if(t?.id&&(!byId.has(t.id)||(+t.at||0)>=(+byId.get(t.id).at||0)))byId.set(t.id,t)}historyItems.splice(0,historyItems.length,...[...byId.values()].sort((a,b)=>(b.at||0)-(a.at||0)));if(await historyWrite(historyItems))try{localStorage.removeItem('musiky_history')}catch(e){}}
+function recordHistory(t){const i=historyItems.findIndex(x=>x.id===t.id);if(i>=0)historyItems.splice(i,1);const item={...metadata(t),at:Date.now()};historyItems.unshift(item);historyWrite([item]).then(ok=>{if(!ok)LS.set('musiky_history',JSON.stringify(historyItems))});scheduleHomeRender()}
+
 function isFavorite(t){return !!t&&(favoriteIds.includes(t.id)||((pc[t.id]?.n||0)>=2&&!favoriteExcluded.includes(t.id)))}
 function heartUpdate(){const t=queue[idx],b=$('#heart');if(!b)return;b.innerHTML=ic('heart',22);b.classList.toggle('heart-on',isFavorite(t));b.setAttribute('aria-label',isFavorite(t)?'Remove from My Favorite':'Add to My Favorite')}
 function artistLinks(t){return String(t.artist||'').split(/,\s*|\s+feat\.?\s+/i).filter(Boolean).map(a=>'<span class="artist-link" data-artist="'+esc(a)+'">'+esc(a)+'</span>').join(', ')}
@@ -456,12 +466,12 @@ function followedMarkup(){return '<div class="section-mini"><h3>Followed Artists
 let selectingSongs=false;const selectedSongIds=new Set();
 function renderHome(){
  renderHomeCars();
- const local=sortedSongs(lib),fav=favList();
+ const local=sortedSongs(lib);
  const tools=`<div class="select-tools"><button class="tb" data-a="toggle-select">${selectingSongs?'Cancel selection':'Select songs'}</button>${selectingSongs?`<button class="tb" data-a="make-selected-pl" ${selectedSongIds.size?'':'disabled'}>Create playlist (${selectedSongIds.size})</button>`:''}</div>`;
  const grouped=new Map();for(const t of local){const key=t.folderPath||'Individual songs';if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push(t)}
  const songRows=local.length?[...grouped].map(([folder,tracks])=>'<div class="grouphead">'+esc(folder)+'</div>'+tracks.map((t)=>{const i=local.indexOf(t);return `<div class="it" data-ctx="lib" data-i="${i}" data-id="${esc(t.id)}">${selectingSongs?`<input class="song-pick" type="checkbox" data-pick="${esc(t.id)}" ${selectedSongIds.has(t.id)?'checked':''}>`:''}${thumb(t)}<div class="m"><div class="n">${esc(short(t.title))}</div><div class="a">${artistLinks(t)}</div></div>${selectingSongs?'':onAct(t)}</div>`}).join('')).join(''):'<div class="empty">No songs yet.<br>Tap + to bring in your music.</div>';
- const favRows=fav.length?fav.map((t,i)=>`<div class="it" data-fav-local="${esc(t.id)}">${thumb(t)}<div class="m"><div class="n">${esc(short(t.title))}</div><div class="a">${artistLinks(t)}</div></div><button class="ib" data-a="fav-play" data-id="${esc(t.id)}">${ic('play',19)}</button></div>`).join(''):'<div class="empty">No favorites yet. Add songs to favorites from a song menu.</div>';
- $('#my').innerHTML='<div class="ph"><h3 style="flex:1">My songs</h3><button class="ib addi" data-a="addm" aria-label="Add">'+ic('plus',22)+'</button></div>'+sortControl()+tools+songRows+'<div class="section-mini"><h3>My Favorite</h3></div>'+favRows+followedMarkup()+'<button class="mi" data-a="history">Recently Played</button>';
+ $('#my').innerHTML='<div class="ph"><h3 style="flex:1">My songs</h3><button class="ib addi" data-a="addm" aria-label="Add">'+ic('plus',22)+'</button></div>'+sortControl()+tools+songRows+followedMarkup()+'<button class="mi" data-a="history">History</button>';
+
  mark();renderSearch();
 }
 let discoveryTracks=[];
@@ -496,16 +506,18 @@ function openTrackList(title,list,allowDrag=false){
 }
 function renderPl(){
  let h='';
- if(curPl){const s=sortedSongs(plSongs());h=`<div class="ph"><button class="ib" data-a="back">${ic('back')}</button><h3 style="flex:1">${esc(curPl)}</h3><button class="tb" data-a="plplay">Play</button><button class="tb" data-a="pldel">Delete</button></div>`+(s.length?sortControl()+s.map((t,i)=>row(t,i,'pl',onAct(t)+btn('rm',t.id,'x',20))).join(''):'<div class="empty">This playlist is empty.<br>Add songs from My songs or use the + button beside online search results.</div>')}
- else{const ns=Object.keys(pls);h='<button class="tb wide" data-a="newpl">+ New playlist</button>'+(ns.length?ns.map(n=>`<div class="it" data-pl="${esc(n)}"><div class="c">${ic('list',20)}</div><div class="m"><div class="n">${esc(n)}</div><div class="a">${pls[n].length} songs</div></div></div>`).join(''):'<div class="empty">Create your own playlists with custom names.</div>')}
+ if(curPl){const favorite=curPl===FAVORITE_PLAYLIST,s=sortedSongs(plSongs());h='<div class="ph"><button class="ib" data-a="back">'+ic('back')+'</button><h3 style="flex:1">'+esc(curPl)+'</h3><button class="tb" data-a="plplay">Play All</button>'+(favorite?'':'<button class="tb" data-a="pldel">Delete</button>')+'</div>'+(s.length?sortControl()+s.map((t,i)=>row(t,i,'pl',onAct(t)+btn('rm',t.id,favorite?'heart':'x',20))).join(''):'<div class="empty">'+(favorite?'Tap the heart on a song to add it here.':'This playlist is empty.')+'</div>')}
+ else{const ns=Object.keys(pls).filter(n=>n!==FAVORITE_PLAYLIST);h='<button class="tb wide" data-a="newpl">+ New playlist</button><div class="it" data-pl="'+FAVORITE_PLAYLIST+'"><div class="c heart-on">'+ic('heart',22)+'</div><div class="m"><div class="n">My Favorite</div><div class="a">'+favList().length+' songs</div></div>'+ic('right',18)+'</div>'+ns.map(n=>'<div class="it" data-pl="'+esc(n)+'"><div class="c">'+ic('list',20)+'</div><div class="m"><div class="n">'+esc(n)+'</div><div class="a">'+pls[n].length+' songs</div></div></div>').join('')}
  $('#pls').innerHTML=h;mark();
 }
+
 function mark(){document.querySelectorAll('.it[data-id]').forEach(e=>e.classList.toggle('cur',!!queue[idx]&&e.dataset.id===queue[idx].id))}
-function newPl(){const n=(prompt('Playlist name')||'').trim();if(!n)return null;if(!pls[n])pls[n]=[];savePl();renderPl();return n}
+function newPl(){const n=(prompt('Playlist name')||'').trim();if(!n)return null;if(n.toLowerCase()===FAVORITE_PLAYLIST.toLowerCase()){toast('My Favorite is your automatic playlist');return null}if(!pls[n])pls[n]=[];savePl();renderPl();return n}
 function addToPl(id){
  const song=typeof id==='object'?id:findSong(id);const songId=song?.id||id;if(!song){toast('Song unavailable');return}
- const ns=Object.keys(pls);
- mod('<h4>Add to playlist</h4>'+ns.map((n,i)=>`<button class="mi" data-n="${i}">${esc(n)}</button>`).join('')+'<button class="mi" id="np">+ New playlist</button>',()=>{
+ const ns=Object.keys(pls).filter(n=>n!==FAVORITE_PLAYLIST);
+ mod('<h4>Add to playlist</h4>'+'<button class="mi" id="add-favorite">♥ My Favorite</button>'+ns.map((n,i)=>`<button class="mi" data-n="${i}">${esc(n)}</button>`).join('')+'<button class="mi" id="np">+ New playlist</button>',()=>{
+  $('#add-favorite').onclick=()=>{if(!isFavorite(song))toggleFavorite(songId);else toast('Already in My Favorite');closeMod()};
   document.querySelectorAll('#box [data-n]').forEach(b=>b.onclick=()=>{const n=ns[b.dataset.n];const exists=pls[n].some(v=>(typeof v==='string'?v:v.id)===songId);if(!exists)pls[n].push(lib.some(x=>x.id===songId)?songId:metadata(song));savePl();closeMod();renderPl();toast(exists?'Already in playlist':'Added to playlist')});
   $('#np').onclick=()=>{const n=newPl();if(n){if(!pls[n].some(v=>(typeof v==='string'?v:v.id)===songId))pls[n].push(lib.some(x=>x.id===songId)?songId:metadata(song));savePl();closeMod();renderPl();toast('Added to playlist')}};
  });
@@ -548,19 +560,19 @@ document.querySelector('main').onclick=e=>{
  const b=e.target.closest('[data-a]');
  if(b){const a=b.dataset.a,id=b.dataset.id;
   if(a==='sort-menu'){sortMenu()}
-  else if(a==='history'){openTrackList('Recently Played',recentTracks());}
+  else if(a==='history'){openTrackList('History',recentTracks());}
   else if(a==='fav-playlist'){const list=favList();if(list.length){queue=list.slice();play(0);openSheet()}}
   else if(a==='sq-play'){const card=b.closest('.sq');const ctx=card.dataset.ctx;queue=ctxList(ctx).slice();play(Number(card.dataset.i));openSheet()}
   else if(a==='save')saveRes(id,b);else if(a==='addpl')addToPl(id);else if(a==='toggle-select'){selectingSongs=!selectingSongs;selectedSongIds.clear();renderHome()}else if(a==='make-selected-pl'){const chosen=lib.filter(t=>selectedSongIds.has(t.id));if(chosen.length){const n=newPl();if(n){pls[n].push(...chosen.map(t=>t.id));savePl();selectingSongs=false;selectedSongIds.clear();renderPl();go('pl');toast('Playlist created')}}}else if(a==='fav-play'){const t=favList().find(x=>x.id===id);if(t){queue=favList();play(queue.indexOf(t));openSheet()}}else if(a==='p')b.closest('.it').click();else if(a==='retry')loadTrend();else if(a==='addm')toggleAdd();
   else if(a==='menu')songMenu(id);
-  else if(a==='rm'){pls[curPl]=pls[curPl].filter(x=>(typeof x==='string'?x:x.id)!==id);savePl();renderPl()}
+  else if(a==='rm'){if(curPl===FAVORITE_PLAYLIST){if(isFavorite(findSong(id)))toggleFavorite(id);renderPl()}else{pls[curPl]=pls[curPl].filter(x=>(typeof x==='string'?x:x.id)!==id);savePl();renderPl()}}
   else if(a==='back'){curPl=null;renderPl()}
   else if(a==='newpl')newPl();
   else if(a==='plplay'){const s=sortedSongs(plSongs());if(s.length){queue=s;play(0);openSheet()}}
-  else if(a==='pldel'){if(confirm('Delete this playlist?')){delete pls[curPl];curPl=null;savePl();renderPl()}}
+  else if(a==='pldel'){if(curPl!==FAVORITE_PLAYLIST&&confirm('Delete this playlist?')){delete pls[curPl];curPl=null;savePl();renderPl()}}
   return;
  }
- const va=e.target.closest('[data-viewall]');if(va){const id=va.dataset.viewall;openTrackList(id==='tr'?'Featured':id==='rc'?'You might like':'My Favorite',id==='tr'?trend:id==='rc'?recs:favList(),id==='fv');return}
+ const va=e.target.closest('[data-viewall]');if(va){const id=va.dataset.viewall;openTrackList(id==='tr'?'Featured':id==='rc'?'You might like':id==='hi'?'History':'My Favorite',id==='tr'?trend:id==='rc'?recs:id==='hi'?recentTracks():favList(),id==='fv');return}
  const p=e.target.closest('[data-pl]');if(p){curPl=p.dataset.pl;renderPl();return}
  const it=e.target.closest('.it[data-ctx],.sq[data-ctx]');if(it){if(selectingSongs&&it.dataset.ctx==='lib')return;queue=ctxList(it.dataset.ctx).slice();play(+it.dataset.i);openSheet()}
 };
@@ -824,7 +836,7 @@ function sync(){
  const p=document.querySelector(`#lyr p[data-l="${c}"]`);
  if(p){p.classList.add('cur');const b=$('#lyr');b.scrollTop=p.offsetTop-b.clientHeight/2+p.offsetHeight/2}
 }
-const findSong=id=>lib.find(x=>x.id===id)||results.find(x=>x.id===id)||trend.find(x=>x.id===id)||recs.find(x=>x.id===id)||favs.find(x=>x.id===id)||favoriteTracks[id]||discoveryTracks.find(x=>x.id===id)||queue.find(x=>x.id===id)||Object.values(pls).flat().map(v=>typeof v==='string'?lib.find(x=>x.id===v):v).find(x=>x&&x.id===id);
+const findSong=id=>lib.find(x=>x.id===id)||results.find(x=>x.id===id)||trend.find(x=>x.id===id)||recs.find(x=>x.id===id)||favs.find(x=>x.id===id)||historyItems.find(x=>x.id===id)||favoriteTracks[id]||discoveryTracks.find(x=>x.id===id)||queue.find(x=>x.id===id)||Object.values(pls).flat().map(v=>typeof v==='string'?lib.find(x=>x.id===v):v).find(x=>x&&x.id===id);
 const onAct=t=>btn('p',t.id,'play',20)+btn('save',t.id,lib.some(x=>x.id===t.id)?'downloaded':'dl',22)+btn('addpl',t.id,'plus',20);
 async function loadTrend(){
  tBusy=true;tMsg='';renderHomeCars();
@@ -910,11 +922,11 @@ $('#srch').onclick=e=>{
 const toggleAdd=()=>$('#addm').classList.toggle('on');
 $('#addm').onclick=e=>{const o=e.target.closest('[data-k]');if(o){const k=o.dataset.k;toggleAdd();if(k==='songs'){if(native)native.importAudio();else $('#f').click()}else if(k==='folder'){if(native)native.importFolder();else $('#fd').click()}else{curPl=null;const n=newPl();if(n)go('pl')}}else if(e.target.id==='addm')toggleAdd()};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&window.musikyBack){e.preventDefault();window.musikyBack()}});
-dbReady.then(async()=>{lib=(await dbAll()).map(o=>{if(o.artist==='Local file')o.artist='';if(!Number.isFinite(+o.dateAdded))o.dateAdded=0;if(!o.folderPath)o.folderPath='';return o});try{const saved=JSON.parse(LS.get('musiky_queue')||'null');if(saved?.queue?.length){queue=saved.queue.map(t=>lib.find(x=>x.id===t.id)||t);idx=Math.max(0,Math.min(saved.idx||0,queue.length-1));}}catch(e){}renderHome();renderPl();nativeReady=true;if(native)nativePoll();if(!LS.get('musiky_tour_done'))showTour(0,true)});renderHome();loadTrend();loadRecs();
+dbReady.then(async()=>{lib=(await dbAll()).map(o=>{if(o.artist==='Local file')o.artist='';if(!Number.isFinite(+o.dateAdded))o.dateAdded=0;if(!o.folderPath)o.folderPath='';return o});try{const saved=JSON.parse(LS.get('musiky_queue')||'null');if(saved?.queue?.length){queue=saved.queue.map(t=>lib.find(x=>x.id===t.id)||t);idx=Math.max(0,Math.min(saved.idx||0,queue.length-1));}}catch(e){}await migrateHistory();renderHome();renderPl();nativeReady=true;if(native)nativePoll();if(!LS.get('musiky_tour_done'))showTour(0,true)});renderHome();loadTrend();loadRecs();
 
 // MUSIKY lightweight feature pack (keeps assets out of the APK)
 function saveFavorites(){LS.set('musiky_favs',JSON.stringify(favoriteIds))}
-function toggleFavorite(id){const t=findSong(id)||favoriteTracks[id]||pc[id]?.t;if(!t)return;const was=isFavorite(t),i=favoriteIds.indexOf(id),j=favoriteExcluded.indexOf(id);if(was){if(i>=0)favoriteIds.splice(i,1);if(j<0)favoriteExcluded.push(id);delete favoriteTracks[id]}else{if(i<0)favoriteIds.push(id);if(j>=0)favoriteExcluded.splice(j,1);favoriteTracks[id]=metadata(t)}saveFavorites();LS.set('musiky_fav_tracks',JSON.stringify(favoriteTracks));LS.set('musiky_fav_excluded',JSON.stringify(favoriteExcluded));heartUpdate();toast(was?'Removed from My Favorite':'Added to My Favorite');renderHome()}
+function toggleFavorite(id){const t=findSong(id)||favoriteTracks[id]||pc[id]?.t;if(!t)return;const was=isFavorite(t),i=favoriteIds.indexOf(id),j=favoriteExcluded.indexOf(id);if(was){if(i>=0)favoriteIds.splice(i,1);if(j<0)favoriteExcluded.push(id);delete favoriteTracks[id]}else{if(i<0)favoriteIds.push(id);if(j>=0)favoriteExcluded.splice(j,1);favoriteTracks[id]=metadata(t)}saveFavorites();LS.set('musiky_fav_tracks',JSON.stringify(favoriteTracks));LS.set('musiky_fav_excluded',JSON.stringify(favoriteExcluded));heartUpdate();toast(was?'Removed from My Favorite':'Added to My Favorite');favs=favList();renderPl();renderHomeCars()}
 function favoritesMenu(){const all=[...lib,...results,...trend,...queue].filter((t,i,a)=>favoriteIds.includes(t.id)&&a.findIndex(x=>x.id===t.id)===i);mod('<div class="mh"><h4>My Favorite</h4><button class="ib" id="mx">'+ic('x',20)+'</button></div>'+(all.length?all.map((t,i)=>`<div class="it" data-favplay="${i}">${thumb(t)}<div class="m"><div class="n">${esc(t.title)}</div><div class="a">${artistLinks(t)}</div></div><button class="ib" data-favremove="${esc(t.id)}">${ic('x',18)}</button></div>`).join(''):'<div class="empty">No favorites yet. Add songs from a song menu.</div>'),()=>{$('#mx').onclick=closeMod;$('#box').onclick=e=>{const rm=e.target.closest('[data-favremove]');if(rm){toggleFavorite(rm.dataset.favremove);favoritesMenu();return}const b=e.target.closest('[data-favplay]');if(b){const t=all[+b.dataset.favplay];queue=all.slice();play(+b.dataset.favplay);closeMod();openSheet()}}})}
 let sleepTimerId=null;
 function sleepTimerMenu(){mod('<div class="mh"><h4>Sleep timer</h4><button class="ib" id="mx">'+ic('x',20)+'</button></div><div class="fa">Stop playback after:</div><div class="kr"><button class="tb" data-min="15">15 min</button><button class="tb" data-min="30">30 min</button><button class="tb" data-min="45">45 min</button><button class="tb" data-min="60">60 min</button></div><button class="mi" id="stcancel">Cancel active timer</button>',()=>{$('#mx').onclick=closeMod;document.querySelectorAll('[data-min]').forEach(b=>b.onclick=()=>{clearTimeout(sleepTimerId);const mins=+b.dataset.min;if(native)native.sleepTimer(mins*60000);else sleepTimerId=setTimeout(()=>{au.pause();au.currentTime=0;sleepTimerId=null;toast('Sleep timer stopped playback')},mins*60000);closeMod();toast('Sleep timer set for '+mins+' minutes')});$('#stcancel').onclick=()=>{clearTimeout(sleepTimerId);sleepTimerId=null;if(native)native.sleepTimer(0);closeMod();toast('Sleep timer cancelled')}})}
@@ -948,7 +960,7 @@ const _renderQOriginal=renderQ;renderQ=function(keep){_renderQOriginal(keep);doc
 // Local-only discovery and onboarding
 let importingCount=0,importChain=Promise.resolve();
 window.musikyImport=(tracks,done,message)=>{importChain=importChain.then(async()=>{await dbReady;for(const t of tracks){const old=lib.find(x=>x.id===t.id);if(old){if(old.nativeUri&&!old.artBlob){old.artChecked=false;await dbPut(old)}continue}lib.push(t);await dbPut(t);importingCount++}if(done){renderHome();renderPl();if(message||importingCount)toast(message||importingCount+' songs imported');importingCount=0}})};
-function recentTracks(){const seen=new Set();return historyItems.map(t=>lib.find(x=>x.id===t.id)||t).filter(t=>!seen.has(t.id)&&(seen.add(t.id),!String(t.id).startsWith('l_')||lib.some(x=>x.id===t.id)))}
+function recentTracks(){const seen=new Set();return historyItems.map(t=>lib.find(x=>x.id===t.id)||t).filter(t=>!seen.has(t.id)&&(seen.add(t.id),true))}
 function audioPermissionIntro(){if(!native)return;mod('<div class="perm-card"><div class="perm-icon">'+ic('folder',42)+'</div><h4>Allow audio access</h4><p class="fa">Find the music already on your phone. Your audio stays on your device.</p><div class="perm-actions"><button class="tb" id="perm-later">Not now</button><button class="tb pill-choice on" id="perm-allow">Allow</button></div></div>',()=>{$('#perm-later').onclick=()=>{closeMod();if(native.offerNotifications)native.offerNotifications()};$('#perm-allow').onclick=()=>{closeMod();native.scanLibrary()}})}
 window.musikyNotificationIntro=()=>{mod('<div class="perm-card"><div class="perm-icon">'+ic('bell',42)+'</div><h4>Allow update notifications</h4><p class="fa">Know when a new MUSIKY version is available.</p><div class="perm-actions"><button class="tb" id="notify-later">Not now</button><button class="tb pill-choice on" id="notify-allow">Allow</button></div></div>',()=>{$('#notify-later').onclick=closeMod;$('#notify-allow').onclick=()=>{closeMod();native.enableUpdateNotifications()}})};
 function showTour(step,first=false,direction=1){
@@ -963,7 +975,7 @@ function showTour(step,first=false,direction=1){
  ['Automatic audio import','After the first tour, allow audio access. MUSIKY finds accessible audio on your phone automatically.',focus('<div class="perm-card"><div class="perm-icon">'+ic('folder',32)+'</div><h4>Allow audio access</h4><div class="perm-actions"><button class="tb">Not now</button><button class="tb pill-choice on">Allow</button></div></div>')+hint('Allow → My Songs')+mockRow('Music on your device','Imported automatically')],
  ['My Songs & folders','Your imported and downloaded music appears in My Songs. Use + to add more files or folders manually.', '<div class="ph"><h3>My Songs</h3>'+focus(ic('plus',22))+'</div>'+settings(['Sort by','list'],['Import audio files','note'],['Add folder','folder'])+'<div class="grouphead">'+ic('folder',17)+' Music</div>'+mockRow('Offline song','Artist')+nav],
  ['Music player','Tap a song to open the player. Play, pause, skip, shuffle or repeat. Tap the mini-player to reopen it.', '<div class="c" style="width:100%;height:84px">'+ic('note',42)+'</div>'+mockRow('Song title','Artist name')+focus(playbar)+'<div class="kr">'+ic('dl',19)+' Download <span style="margin-left:auto">1x</span></div>'],
- ['My Favorite','Tap the heart to add or remove a Favorite. Songs played twice also appear in My Favorite automatically.',focus(mockRow('Song title','Artist name','<span class="heart-on">'+ic('heart',25)+'</span>'))+hint('Tap the heart → My Favorite')+mockRow('My Favorite','Play all your favorites',ic('play',20))],
+ ['My Favorite','Tap the heart to add or remove a Favorite. Songs played twice also appear in My Favorite automatically.',focus(mockRow('Song title','Artist name','<span class="heart-on">'+ic('heart',25)+'</span>'))+hint('Tap the heart → My Playlists')+mockRow('My Favorite','Open My Playlists → My Favorite',ic('play',20))],
  ['Artist profiles & Follow','Tap a singer’s name to open their songs. Tap Follow to keep the artist in your local library.',focus('<div class="it"><div class="m"><div class="n">Song title</div><div class="a artist-link">Artist name</div></div></div>')+hint('Tap Artist name')+'<div class="ph"><strong>Artist name</strong><button class="tb pill-choice on">Follow</button></div>'+mockRow('Other song','Same artist')+hint('My Songs → Followed Artists')],
  ['Recommendations & Radio','You might like shows other songs by your artist. Song Radio builds a mix using the current song and your listening history.',focus('<h3>You might like</h3>'+mockRow('Another song','Same singer',ic('play',18))+mockRow('Different song','Same singer'))+focus(item('Song Radio','radio'))],
  ['Playlists & Queue','Tap + beside a song to add it to a playlist. Open My Playlists to play your collection; use the queue to change song order.',focus(mockRow('Song title','Artist',ic('plus',23)))+hint('Add to playlist')+item('My Playlists','list')+mockRow('Next in queue','Drag to reorder',ic('list',18))+nav],
@@ -971,7 +983,7 @@ function showTour(step,first=false,direction=1){
  ['Live Equalizer','Tap the Equalizer icon beside Lyrics or open Advanced playback in Settings. Enable it, choose a song, and adjust bands and Bass Boost while listening.',focus('<div class="kr" style="justify-content:flex-end">'+settingIcon('eq')+'<span class="lyb">'+ic('lyrics',16)+' Lyrics</span></div>')+item('Enable Equalizer','eq')+'<div class="kr" style="justify-content:center">Choose song to equalize</div><div class="kr" style="justify-content:space-around;height:72px;align-items:center">'+[20,42,30,50,25].map(h=>'<div style="width:6px;height:64px;border-radius:4px;background:var(--bd);position:relative"><span style="position:absolute;bottom:'+h+'px;left:-5px;background:var(--ac);width:16px;height:16px;border-radius:50%"></span></div>').join('')+'</div>'+item('Bass Boost','eq')],
  ['More song actions','Open the three-dot menu for artist, album, track details, playlists, settings, and deleting an app download.',focus(mockRow('Song title','Artist',ic('more',24)))+settings(['Artist','person'],['Album','album'],['Track details','info'],['Add to playlist','plus'],['Delete download','trash'],['Settings','gear'])],
  ['Settings & statistics','Change the theme, set a sleep timer, view listening statistics, and enable Data Saver.',settings(['Change your theme','palette'],['Sleep timer','clock'],['Listening statistics','chart','Graph / Table'],['Data saver','data'],['Advanced playback','eq'])],
- ['History & updates','Open Recently Played in My Songs. Check for updates from Settings. Allow update notifications when offered.',settings(['Recently Played','clock'],['Scan device audio','folder'],['Check for updates','refresh'],['App tour','tour'])+hint('No account needed')]
+ ['History & updates','Open History on Home to see previously played songs. Check for updates from Settings. Allow update notifications when offered.',settings(['History','clock'],['Scan device audio','folder'],['Check for updates','refresh'],['App tour','tour'])+hint('No account needed')]
  ];const slide=screens[step],finish=()=>{if(first)LS.set('musiky_tour_done','1');closeMod();if(first&&native)audioPermissionIntro()},change=n=>{if(n<0||n>=screens.length||n===step)return;showTour(n,first,n>step?1:-1)};
  mod('<div class="mh"><span class="fa">'+(step+1)+' / '+screens.length+'</span><button class="tb" id="skip-tour">Skip</button></div><div class="tour-wrap" id="tour-wrap"><div class="tour-slide '+(direction<0?'reverse':'')+'"><div class="tour-copy" style="padding:5px 0"><h3>'+slide[0]+'</h3><p>'+slide[1]+'</p><div class="tour-screen">'+slide[2]+'</div></div></div></div><div class="tour-dots">'+screens.map((_,i)=>'<button aria-label="Slide '+(i+1)+'" data-tour-step="'+i+'"><span class="'+(i===step?'on':'')+'"></span></button>').join('')+'</div><div class="tour-hint">Swipe left or right</div><div class="tour-controls"><button class="tour-nav-btn" id="tour-back" '+(step===0?'disabled':'')+'>'+ic('back',17)+' Back</button><button class="tour-nav-btn primary" id="tour-next">'+(step===screens.length-1?(first?'Get Started':'Finish'):'Next')+ic(step===screens.length-1?'ok':'right',17)+'</button></div>',()=>{
  $('#skip-tour').onclick=finish;$('#tour-next').onclick=()=>step===screens.length-1?finish():change(step+1);$('#tour-back').onclick=()=>change(step-1);document.querySelectorAll('[data-tour-step]').forEach(b=>b.onclick=()=>change(+b.dataset.tourStep));
