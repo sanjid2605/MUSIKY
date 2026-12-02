@@ -354,6 +354,23 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun importFolder() { handler.post {
             pickFolder.launch(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION))
         } }
+        @JavascriptInterface fun transitionSettings(): String {
+            val p = getSharedPreferences("playback_transitions", MODE_PRIVATE)
+            return JSONObject().put("gapless", p.getBoolean("gapless", true))
+                .put("crossfade", p.getInt("crossfade", 0).coerceIn(0, 12)).toString()
+        }
+        @JavascriptInterface fun setTransition(kind: String, value: Int) = withController { c ->
+            if (kind != "gapless" && kind != "crossfade") return@withController
+            val request = c.sendCustomCommand(PlaybackService.TRANSITIONS_COMMAND, Bundle().apply {
+                putString("kind", kind); putInt("value", value)
+            })
+            request.addListener({
+                if (!destroyed) {
+                    val ok = runCatching { request.get().resultCode == androidx.media3.session.SessionResult.RESULT_SUCCESS }.getOrDefault(false)
+                    webView.evaluateJavascript("window.musikyTransitionResult && window.musikyTransitionResult(" + JSONObject.quote(kind) + "," + ok + ")", null)
+                }
+            }, mainExecutorCompat())
+        }
         @JavascriptInterface fun effects(): String = PlaybackService.effectsState
         @JavascriptInterface fun setEffect(kind: String, band: Int, value: Int) = withController { c ->
             c.sendCustomCommand(PlaybackService.EFFECTS_COMMAND, Bundle().apply {
