@@ -28,6 +28,7 @@ object AppUpdates {
         if (!force && System.currentTimeMillis() - p.getLong("checked", 0) < 6 * 60 * 60 * 1000L) {
             return cached(context)
         }
+        p.edit().putLong("checked", System.currentTimeMillis()).apply()
         return try {
             val connection = URL(RELEASE_API).openConnection() as HttpURLConnection
             connection.connectTimeout = 10000
@@ -72,7 +73,7 @@ object AppUpdates {
     fun schedule(context: Context) {
         val scheduler = context.getSystemService(JobScheduler::class.java)
         if (scheduler.getPendingJob(51) == null) scheduler.schedule(JobInfo.Builder(51, ComponentName(context, UpdateJob::class.java))
-            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPeriodic(24 * 60 * 60 * 1000L).build())
+            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true).setPeriodic(24 * 60 * 60 * 1000L).build())
     }
 }
 class UpdateJob : JobService() {
