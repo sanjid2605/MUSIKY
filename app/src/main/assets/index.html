@@ -235,7 +235,7 @@ html[data-theme=white] .sortbar select{background:rgba(0,0,0,.05);color:var(--tx
   <div class="dv"><div class="disc"><div class="lab noart"><img id="labimg" referrerpolicy="no-referrer" alt=""><span class="nt" data-i="note"></span></div></div><div class="arm"><div class="rod"></div></div></div>
   <div id="lyr"></div>
  </div>
- <div class="ti" id="ti">Nothing playing</div><div class="ar" id="ar"></div><div class="favorite-player"><button class="ib" id="heart" aria-label="Add to My Favorite"></button><button class="tb" id="radio">Song Radio</button></div><div id="lst"></div>
+ <div class="ti" id="ti">Nothing playing</div><div class="ar" id="ar"></div><div class="favorite-player"><button class="ib" id="heart" aria-label="Add to My Favorite"></button><button class="tb" id="radio">Song Radio</button><button class="ib" id="player-more" aria-label="More actions"></button></div><div id="lst"></div>
  <div><input type="range" id="seek" min="0" max="100" value="0" step="0.1"><div class="tm"><span id="cu">0:00</span><span id="du">0:00</span></div></div>
  <div class="speedline"><button class="downloadbtn" id="dlbtn" aria-label="Download current song"></button><button class="speedbtn" id="speed" aria-label="Playback speed">1x</button></div>
  <div class="ctl">
@@ -442,8 +442,9 @@ function renderHome(){
  $('#my').innerHTML='<div class="ph"><h3 style="flex:1">My songs</h3><button class="ib addi" data-a="addm" aria-label="Add">'+ic('plus',22)+'</button></div>'+sortControl()+tools+songRows+'<div class="section-mini"><h3>My Favorite</h3></div>'+favRows+followedMarkup()+'<button class="mi" data-a="history">Recently Played</button>';
  mark();renderSearch();
 }
+let discoveryTracks=[];
 function openTrackList(title,list,allowDrag=false){
- const items=list.slice();
+ const items=list.slice();discoveryTracks=items;
  const rows=items.map((t,i)=>`<div class="it ${allowDrag?'dragrow':''}" ${allowDrag?`draggable="true" data-drag-index="${i}"`:''} data-list-index="${i}" data-id="${esc(t.id)}">${allowDrag?'<span class="dragmark">☰</span>':''}${thumb(t)}<div class="m"><div class="n">${esc(short(t.title))}</div><div class="a">${artistLinks(t)}</div></div><div class="acts">${btn('list-play',t.id,'play',20)}${btn('save',t.id,lib.some(x=>x.id===t.id)?'ok':'dl',20)}${btn('addpl',t.id,'plus',20)}</div></div>`).join('');
  mod(`<div class="mh"><h4>${esc(title)}</h4><button class="ib" id="mx">${ic('x',20)}</button></div><div class="ph"><span class="fa">${items.length} songs</span><span style="flex:1"></span><button class="tb" id="listplay">Play</button></div><div id="alltracks">${rows||'<div class="empty">No songs yet.</div>'}</div>`,()=>{
   $('#mx').onclick=closeMod;
@@ -480,7 +481,7 @@ function renderPl(){
 function mark(){document.querySelectorAll('.it[data-id]').forEach(e=>e.classList.toggle('cur',!!queue[idx]&&e.dataset.id===queue[idx].id))}
 function newPl(){const n=(prompt('Playlist name')||'').trim();if(!n)return null;if(!pls[n])pls[n]=[];savePl();renderPl();return n}
 function addToPl(id){
- const song=typeof id==='object'?id:(lib.find(x=>x.id===id)||results.find(x=>x.id===id)||trend.find(x=>x.id===id)||queue.find(x=>x.id===id));const songId=song?.id||id;
+ const song=typeof id==='object'?id:findSong(id);const songId=song?.id||id;
  const ns=Object.keys(pls);
  mod('<h4>Add to playlist</h4>'+ns.map((n,i)=>`<button class="mi" data-n="${i}">${esc(n)}</button>`).join('')+'<button class="mi" id="np">+ New playlist</button>',()=>{
   document.querySelectorAll('#box [data-n]').forEach(b=>b.onclick=()=>{const n=ns[b.dataset.n];if(!pls[n].some(v=>(typeof v==='string'?v:v.id)===songId))pls[n].push(lib.some(x=>x.id===songId)?songId:song);savePl();closeMod();renderPl()});
@@ -793,7 +794,7 @@ function sync(){
  const p=document.querySelector(`#lyr p[data-l="${c}"]`);
  if(p){p.classList.add('cur');const b=$('#lyr');b.scrollTop=p.offsetTop-b.clientHeight/2+p.offsetHeight/2}
 }
-const findSong=id=>lib.find(x=>x.id===id)||results.find(x=>x.id===id)||trend.find(x=>x.id===id)||recs.find(x=>x.id===id)||favs.find(x=>x.id===id)||favoriteTracks[id]||queue.find(x=>x.id===id)||Object.values(pls).flat().map(v=>typeof v==='string'?lib.find(x=>x.id===v):v).find(x=>x&&x.id===id);
+const findSong=id=>lib.find(x=>x.id===id)||results.find(x=>x.id===id)||trend.find(x=>x.id===id)||recs.find(x=>x.id===id)||favs.find(x=>x.id===id)||favoriteTracks[id]||discoveryTracks.find(x=>x.id===id)||queue.find(x=>x.id===id)||Object.values(pls).flat().map(v=>typeof v==='string'?lib.find(x=>x.id===v):v).find(x=>x&&x.id===id);
 const onAct=t=>btn('p',t.id,'play',20)+btn('save',t.id,lib.some(x=>x.id===t.id)?'ok':'dl',22)+btn('addpl',t.id,'plus',20);
 async function loadTrend(){
  tBusy=true;tMsg='';renderHomeCars();
@@ -928,6 +929,7 @@ function artistPage(name){const key=name.trim().toLowerCase();const state=artist
 }
 async function songRadio(){const t=queue[idx];if(!t)return;const id=++discoveryId;mod('<div class="mh"><h4>'+esc(t.title)+' Radio</h4><button class="ib" id="mx">'+ic('x',20)+'</button></div><div class="fa">Creating a local recommendation mix…</div>',()=>{$('#mx').onclick=()=>{discoveryId++;closeMod()}});const seeds=[t.artist,t.album,...Object.entries(acn).sort((a,b)=>b[1]-a[1]).slice(0,2).map(x=>x[0])].filter(x=>typeof x==='string'&&x.trim());const lists=await Promise.all([...new Set(seeds)].slice(0,4).map(q=>saavnSearch(q,25).catch(()=>[])));if(id!==discoveryId||!$('#mod').classList.contains('on'))return;const list=[...lists.flat(),...recentTracks()].filter((x,i,a)=>x.id!==t.id&&a.findIndex(y=>y.id===x.id)===i).slice(0,80);openTrackList(t.title+' Radio',list)}
 $('#heart').onclick=()=>{if(queue[idx])toggleFavorite(queue[idx].id)};$('#radio').onclick=songRadio;
+$('#player-more').innerHTML=ic('more',22);$('#player-more').onclick=()=>{const t=queue[idx];if(!t)return;mod('<div class="mh"><h4>'+esc(t.title)+'</h4><button class="ib" id="mx">'+ic('x',20)+'</button></div><button class="mi" id="player-playlist">Add to playlist</button><button class="mi" id="player-radio">Go to Song Radio</button><button class="mi" id="player-details">Song details</button>',()=>{$('#mx').onclick=closeMod;$('#player-playlist').onclick=()=>addToPl(t);$('#player-radio').onclick=songRadio;$('#player-details').onclick=()=>details(t)})};
 document.addEventListener('click',e=>{const a=e.target.closest('[data-artist]');if(a){e.preventDefault();e.stopPropagation();artistPage(a.dataset.artist)}},true);
 heartUpdate();
 // One shared handler for Android hardware/gesture Back and browser history.
