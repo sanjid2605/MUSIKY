@@ -628,10 +628,10 @@ function pickUrl(v){
 function mapSaavn(s){
  const d=s?.song||s?.track||s?.data?.song||s?.data?.track||s?.data||s||{};
  const refs=[];const collect=v=>{if(Array.isArray(v))v.forEach(x=>{if(typeof x==='string')refs.push({name:x});else if(x?.name||x?.title)refs.push({name:x.name||x.title,id:String(x.id||x.artistId||'')})});else if(typeof v==='string')v.split(/,\s*/).filter(Boolean).forEach(name=>refs.push({name}));else if(v&&typeof v==='object'&&(v.name||v.title))refs.push({name:v.name||v.title,id:String(v.id||'')})};
- collect(d.artists?.primary||d.primaryArtists||d.primary_artists||d.singers||d.artist||d.subtitle||d.more_info?.artistMap?.primary_artists);
+ for(const group of [d.artists?.primary,d.primaryArtists,d.primary_artists,d.singers,d.artist,d.more_info?.artistMap?.primary_artists,d.artists?.all,d.subtitle]){collect(group);if(refs.length)break}
  const artistRefs=[...new Map(refs.map(x=>[normRec(x.name),x])).values()],artists=artistRefs.map(x=>x.name).join(', ');
  const art=pickUrl(d.image)||pickUrl(d.images)||pickUrl(d.artwork)||pickUrl(d.thumbnail)||pickUrl(d.album?.image)||pickUrl(d.album?.images)||pickUrl(d.more_info?.image)||pickUrl(d.more_info?.artwork)||pickUrl(d.more_info?.album_image)||'';
- const audio=pickUrl(d.downloadUrl)||pickUrl(d.download_url)||pickUrl(d.media_url)||pickUrl(d.more_info?.download_url)||pickUrl(d.more_info?.media_url)||'';
+ const direct=typeof d.url==='string'&&/^https:\/\//i.test(d.url)&&/\.(mp3|m4a|aac|ogg|flac)(\?|$)/i.test(d.url)?d.url:'';const audio=pickUrl(d.downloadUrl)||pickUrl(d.download_url)||pickUrl(d.mediaUrl)||pickUrl(d.media_url)||pickUrl(d.more_info?.download_url)||pickUrl(d.more_info?.media_url)||direct;
  const id=d.id||d.songId||d.perma_url||d.url||((d.name||d.title||'song')+'_'+artists);
  return {id:'j_'+id,title:d.name||d.title||d.song||'Unknown title',artist:artists,artistRefs,album:d.album?.name||(typeof d.album==='string'?d.album:'')||d.more_info?.album||'',art,url:audio,saavnId:d.id||d.songId||'',language:d.language||d.lang||d.more_info?.language||'',playCount:Number(d.playCount||d.play_count||d.more_info?.playCount||0),releaseDate:d.releaseDate||d.release_date||d.more_info?.release_date||''};
 }
@@ -734,8 +734,8 @@ function play(i){
  if(t.ia&&!t.url&&!t.blob){$('#ar').textContent='Loading…';resolveIA(t).then(()=>{if(queue[idx]===t)play(idx)}).catch(()=>{$('#ar').textContent='No playable file found'});return}
  if(objUrl){URL.revokeObjectURL(objUrl);objUrl=null}
  if(t.blob){objUrl=URL.createObjectURL(t.blob);au.src=objUrl}else au.src=t.url;
- au.play().catch(()=>{});
- renderPlayingTrack(t);count(t);
+ au.play().then(()=>count(t)).catch(()=>{});
+ renderPlayingTrack(t);
 }
 function applyTrackArt(t){
  const a=artOf(t),li=$('#labimg'),lab=$('.lab');
@@ -769,7 +769,8 @@ async function relatedFor(t){
 let qPause=0,qAcc=0;
 const qrEl=$('#qrow');
 ['touchstart','touchmove','pointerdown','wheel','mousedown'].forEach(ev=>qrEl.addEventListener(ev,()=>{qPause=Date.now()+3500},{passive:true}));
-// Queue is manually scrollable; keep the selected row in view on track changes.
+// Gentle queue auto-scroll only while the player is visible and idle. Stop at the end rather than jumping.
+setInterval(()=>{if(document.hidden||!$('#sheet').classList.contains('open')||$('#mod').classList.contains('on')||Date.now()<qPause||qrEl.scrollHeight<=qrEl.clientHeight+2)return;if(qrEl.scrollTop+qrEl.clientHeight<qrEl.scrollHeight-2)qrEl.scrollTop+=2},120);
 
 function media(t,a){
  if(!('mediaSession' in navigator))return;
@@ -829,7 +830,7 @@ function sync(){
 }
 const findSong=id=>lib.find(x=>x.id===id)||results.find(x=>x.id===id)||trend.find(x=>x.id===id)||recs.find(x=>x.id===id)||favs.find(x=>x.id===id)||historyItems.find(x=>x.id===id)||favoriteTracks[id]||discoveryTracks.find(x=>x.id===id)||queue.find(x=>x.id===id)||Object.values(pls).flat().map(v=>typeof v==='string'?lib.find(x=>x.id===v):v).find(x=>x&&x.id===id);
 const onAct=t=>btn('p',t.id,'play',20)+btn('save',t.id,lib.some(x=>x.id===t.id)?'downloaded':'dl',22)+btn('addpl',t.id,'plus',20);
-const FEATURED_MAX_AGE=120*86400000;
+const FEATURED_MAX_AGE=60*86400000;
 let featuredCheckedAt=0,featuredLoaded=false;
 function releaseStamp(t){const raw=String(t.releaseDate||'');if(!/^\d{4}-\d{2}-\d{2}/.test(raw))return 0;const ms=Date.parse(raw);return Number.isFinite(ms)&&ms<=Date.now()+86400000?ms:0}
 function freshFeatured(items,now=Date.now()){const best=new Map();for(const t of items){const stamp=releaseStamp(t),key=recTitle(t);if(!key||!t.url||!artistKeys(t).length||variant(t)||!stamp||now-stamp>FEATURED_MAX_AGE||stamp>now)continue;const prev=best.get(key);if(!prev||originalScore(t)>originalScore(prev))best.set(key,t)}const sorted=[...best.values()].sort((a,b)=>releaseStamp(b)-releaseStamp(a)||originalScore(b)-originalScore(a)),counts={},out=[];for(const t of sorted){const k=artistKeys(t)[0];if((counts[k]||0)>=5)continue;counts[k]=(counts[k]||0)+1;out.push(t);if(out.length===60)break}return out}
@@ -846,7 +847,7 @@ async function loadTrend(force=false){
  const jobs=[()=>fetchMusicJson('https://jio.shnwaz.dev/api/trending/songs?limit=100').then(j=>providerList(j).map(mapSaavn)),...langs.map(l=>()=>featuredPlaylist('new releases '+l)),...langs.map(l=>()=>saavnSearch('new '+l+' songs '+month+' '+year,30)),...artists.map(a=>()=>artistCatalog(a,queue[idx],'latest'))];
  // Limit concurrent requests to avoid blocking search and recommendations.
  let cursor=0;await Promise.all(Array.from({length:2},async()=>{while(cursor<jobs.length){const job=jobs[cursor++];try{add(await job())}catch(e){}}}));
- trend=freshFeatured(candidates);featuredCheckedAt=Date.now();tBusy=false;tMsg=trend.length?'':'No recent releases with confirmed release dates. Tap refresh to try again.';
+ const missing=[...new Set(candidates.filter(t=>!releaseStamp(t)&&t.saavnId&&!variant(t)).map(t=>t.saavnId))].slice(0,30);for(let i=0;i<missing.length;i+=10){try{add(providerList(await saavnJson('/api/songs?ids='+encodeURIComponent(missing.slice(i,i+10).join(',')))).map(mapSaavn))}catch(e){}}trend=freshFeatured(candidates);featuredCheckedAt=Date.now();tBusy=false;tMsg=trend.length?'':'No recent releases with confirmed release dates. Tap refresh to try again.';
  try{LS.set('musiky_featured_cache',JSON.stringify(trend.map(metadata)));LS.set('musiky_featured_checked',String(featuredCheckedAt))}catch(e){}scheduleHomeRender();
 }
 
