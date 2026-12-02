@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity() {
                 try {
                     val c = controllerFuture.get()
                     controller = c
+                    activeToken = PlaybackService.queueToken
                     c.addListener(object : Player.Listener {
                         override fun onEvents(player: Player, events: Player.Events) = refreshSnapshot()
                     })
@@ -192,6 +193,7 @@ class MainActivity : ComponentActivity() {
             if (index < 0) return
             withController { c ->
                 activeToken = token
+                PlaybackService.queueToken = token
                 c.setMediaItems(items, index, 0L)
                 c.shuffleModeEnabled = shuffle
                 c.repeatMode = if (repeat) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_ALL
