@@ -226,10 +226,19 @@ html[data-theme=white] #artist-panel{background:#f4f4f7}
 #artist-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior-y:contain;touch-action:pan-y;padding:0 0 calc(env(safe-area-inset-bottom) + 16px);overflow-anchor:none}
 #artist-list .it{min-height:62px;gap:8px}#artist-list .m{min-width:0;flex:1}#artist-list .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #artist-status{padding:12px 4px 20px;text-align:center;font-size:12px;color:var(--dim);line-height:1.4}
-html.artist-browsing #mini{z-index:28;bottom:calc(env(safe-area-inset-bottom) + 12px)}
+html.artist-browsing #mini,html.search-browsing #mini{bottom:calc(env(safe-area-inset-bottom) + 12px)}
 html.artist-browsing.mini-visible #artist-scroll{padding-bottom:calc(env(safe-area-inset-bottom) + 94px)}
 #box,#srch,#mod{overscroll-behavior-y:contain}
 html.musiky-scroll-locked{overflow-y:hidden}
+
+/* Explicit layer order: search < artist < persistent player < expanded player < modal. */
+html.search-browsing #mini,html.artist-browsing #mini{z-index:28}
+#sheet{z-index:30}
+#sheet:not(.open){pointer-events:none;visibility:hidden;transition:transform .22s ease-out,visibility 0s .22s}
+#sheet.open{visibility:visible;pointer-events:auto;transition:transform .22s ease-out}
+#mod{z-index:32}
+html.search-browsing.mini-visible #srch{padding-bottom:calc(env(safe-area-inset-bottom) + 100px)}
+#artist-list .it{content-visibility:auto;contain-intrinsic-size:auto 62px}
 </style></head>
 <body>
 <div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div id="bgart"></div>
@@ -384,14 +393,20 @@ const thumb=(t,cls='c')=>{const a=artOf(t);return a?`<img class="${cls}" data-ar
 let pageTrail=[];let activePage='home';let backGoing=false;
 function go(p){if(p!==activePage){if(!backGoing)pageTrail.push(activePage);if(pageTrail.length>50)pageTrail.shift();activePage=p}['home','pl','my','settings'].forEach(x=>{$('#pg-'+x).classList.toggle('on',x===p);$('#n-'+x).classList.toggle('on',x===p)});$('#sbtn').style.display=p==='settings'?'none':'';scrollTo(0,0);if(p==='pl')renderPl();if(p==='home'){renderHomeCars();loadRecs();loadTrend()}if(p==='settings')renderSettings()}
 ['home','pl','my','settings'].forEach(p=>$('#n-'+p).onclick=()=>{if(p==='pl')curPl=null;go(p)});
-const openSheet=()=>{$('#sheet').classList.add('open');renderQ();if(queue[idx])relatedFor(queue[idx],true)};
-$('#min').onclick=()=>{$('#sheet').classList.remove('open');refreshArtistDownloads()};
+const openSheet=()=>{$('#q').blur();$('#sheet').classList.add('open');syncOverlayLock();renderQ();if(queue[idx])relatedFor(queue[idx],true)};
+function minimizePlayer(){
+ $('#sheet').classList.remove('open');
+ // A selected track remains visible and controllable on every browsing surface, even while paused.
+ const t=queue[idx];if(t){$('#mn').textContent=short(t.title);$('#ma').textContent=t.artist||'';$('#mini').classList.add('on')}
+ refreshArtistDownloads();syncOverlayLock()
+}
+$('#min').onclick=minimizePlayer;
 $('#mini').onclick=e=>{if(!e.target.closest('#mpp'))openSheet()};
 let modalBack=null;function mod(h,bind){$('#mod').classList.remove('tour-overlay');modalBack=null;$('#box').onclick=null;$('#box').innerHTML=h;$('#box').scrollTop=0;$('#mod').classList.add('on');bind&&bind()}
 const closeMod=()=>{modalBack=null;$('#mod').classList.remove('on','tour-overlay')};
 function syncOverlayLock(){
  const html=document.documentElement,open=$('#mod').classList.contains('on')||$('#sheet').classList.contains('open')||$('#srch').classList.contains('on')||$('#artist-page').classList.contains('on');
- html.classList.toggle('musiky-scroll-locked',open);html.classList.toggle('mini-visible',$('#mini').classList.contains('on'));
+ html.classList.toggle('musiky-scroll-locked',open);html.classList.toggle('search-browsing',$('#srch').classList.contains('on'));html.classList.toggle('mini-visible',$('#mini').classList.contains('on'));
 }
 const overlayObserver=new MutationObserver(syncOverlayLock);
 for(const id of ['mod','sheet','srch','artist-page','mini'])overlayObserver.observe($('#'+id),{attributes:true,attributeFilter:['class']});
@@ -1026,8 +1041,8 @@ function renderSearch(){
  b.innerHTML=h;mark()
 }
 
-const openSearch=()=>{resetSearch();$('#srch').classList.add('on');setTimeout(()=>{if($('#srch').classList.contains('on'))$('#q').focus()},150)};
-const closeSearch=()=>{$('#srch').classList.remove('on');$('#q').blur();resetSearch()};
+const openSearch=()=>{resetSearch();$('#srch').classList.add('on');syncOverlayLock();setTimeout(()=>{if($('#srch').classList.contains('on'))$('#q').focus()},150)};
+const closeSearch=()=>{$('#srch').classList.remove('on');$('#q').blur();resetSearch();syncOverlayLock()};
 
 const syncSearchClear=()=>$('.sbar').classList.toggle('has-value',!!$('#q').value);
 $('#sbtn').onclick=openSearch;$('#sx').onclick=()=>{$('#q').value='';queueSearch();$('#q').focus()};
@@ -1160,49 +1175,80 @@ async function getArtistIdentity(view){
   try{const data=await cachedMusic('artist-id:'+view.key,()=>saavnJson('/api/search/artists?query='+encodeURIComponent(view.name)+'&limit=12'));const hit=providerList(data).find(x=>normRec(x.name||x.title)===view.key&&(!st.id||String(x.id)===String(st.id)));
    if(hit){st.id=st.id||String(hit.id||'');st.art=st.art||artistImage(hit.image||hit.images||hit.artwork)} }catch(e){}
  }
+ if(st.id&&activeArtist===view)loadArtistPages(view);
  if(st.id&&!st.art){
   try{let j;try{j=await saavnJson('/api/artists/'+encodeURIComponent(st.id))}catch(e){j=await saavnJson('/api/artists?id='+encodeURIComponent(st.id))}const info=j?.data?.artist||j?.data||j;const valid=info&&(!info.id||String(info.id)===String(st.id))&&(!info.name||normRec(info.name)===view.key);if(valid)st.art=artistImage(info.image||info.images||info.artwork||info.more_info?.image)}catch(e){}
  }
  if(activeArtist===view)portrait(view)
 }
 const waitArtist=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const ARTIST_PAGE_BATCH=3;
+function mergeArtistTracks(view,list){
+ const st=view.state,known=new Map(st.list.map(t=>[t.id,t]));let added=0;
+ for(const t of list){if(!t?.id||!t.url||!(artistKeys(t).includes(view.key)||(st.id&&t.artistRefs?.some(a=>String(a.id)===String(st.id)))))continue;
+  const old=known.get(t.id);if(old){if(!old.art&&t.art)old.art=t.art;continue}
+  known.set(t.id,t);st.list.push(t);added++
+ }
+ return added
+}
+function fetchArtistPage(view,page){
+ const st=view.state;
+ if(st.mode==='catalog'&&st.id)return cachedMusic('artist-raw:'+st.id+':'+page,async()=>providerList(await saavnJson('/api/artists/'+encodeURIComponent(st.id)+'/songs?page='+page+'&sortBy=popularity&sortOrder=desc')).map(mapSaavn).filter(t=>t.url));
+ return cachedMusic('artist-search-fast:'+view.key+':'+page,()=>saavnSearchPage(view.name,40,page))
+}
+// Artwork is a separate single-worker queue; slow image requests never block the next catalogue batch.
+function queueArtistArtwork(view,list){
+ const st=view.state;for(const t of list){if(t.art||!t.saavnId||st.artChecked.has(t.saavnId))continue;st.artChecked.add(t.saavnId);st.artPending.push(t)}
+ if(st.artRunning||!st.artPending.length)return;st.artRunning=true;
+ (async()=>{try{
+   while(activeArtist?.state===st&&st.artPending.length){
+    const batch=st.artPending.splice(0,10),ids=batch.map(t=>String(t.saavnId));
+    try{const details=providerList(await saavnJson('/api/songs?ids='+encodeURIComponent(ids.join(',')))).map(mapSaavn),byId=new Map(details.map(t=>[String(t.saavnId),t]));
+      for(const t of batch){const d=byId.get(String(t.saavnId));if(d?.art)t.art=d.art}
+      if(activeArtist?.state===st)renderArtistPage(activeArtist)
+    }catch(e){for(const t of batch)st.artChecked.delete(t.saavnId)}
+    if(st.loading)await waitArtist(200)
+   }
+ }finally{st.artRunning=false;if(activeArtist?.state===st&&st.artPending.length)queueArtistArtwork(activeArtist,[])}})()
+}
 async function loadArtistPages(view){
- const st=view.state;if(view.offline||st.done||st.loading)return;st.loading=true;st.error=false;
+ const st=view.state;if(view.offline||st.done||st.loading||activeArtist!==view)return;st.loading=true;st.error=false;
  try{
   while(activeArtist===view&&!st.done){
    if(document.hidden){await waitArtist(1000);continue}
-   let list;
-   try{
-    if(st.mode==='catalog'&&st.id){
-     const j=await saavnJson('/api/artists/'+encodeURIComponent(st.id)+'/songs?page='+st.page+'&sortBy=popularity&sortOrder=desc');list=providerList(j).map(mapSaavn).filter(t=>t.url);
-     // Some providers start page numbering at one.
-     if(st.page===0&&!list.length){st.page=1;continue}
-     if(!list.length&&!st.catalogFound){st.mode='search';st.page=0;st.stalls=0;continue}
-     if(list.length)st.catalogFound=true;
-    }else{
-     st.mode='search';list=await saavnSearchPage(view.name,40,st.page);
-     if(st.page===0&&!list.length){st.page=1;continue}
-    }
-    st.failures=0;st.error=false;view.autoRetries=0;
-   }catch(e){
-    if(st.mode==='catalog'&&!st.catalogFound){st.mode='search';st.page=0;st.stalls=0;continue}
-    st.failures++;if(st.failures>=3){st.error=true;renderArtistPage(view);if(activeArtist===view&&view.autoRetries<3){const delay=[5000,12000,30000][view.autoRetries++];clearTimeout(view.retryTimer);view.retryTimer=setTimeout(()=>{if(activeArtist===view){st.failures=0;loadArtistPages(view)}},delay)}break}await waitArtist(st.failures*1200);continue
-   }
+   if(!st.id)st.mode='search';
+   const pages=Array.from({length:ARTIST_PAGE_BATCH},(_,i)=>st.page+i);
+   // Fetch concurrently, but merge in page order so the visible list never jumps around.
+   const responses=await Promise.allSettled(pages.map(page=>fetchArtistPage(view,page)));
    if(activeArtist!==view)break;
-   const matches=list.filter(t=>artistKeys(t).includes(view.key)||(st.id&&t.artistRefs?.some(a=>String(a.id)===String(st.id))));
-   const before=st.list.length,known=new Set(st.list.map(t=>t.id));
-   for(const t of matches){if(!known.has(t.id)){known.add(t.id);st.list.push(t)}}
-   st.stalls=st.list.length===before?st.stalls+1:0;st.page++;
-   // Stop only at an exhausted or repeating provider response, not at a fixed song count.
-   if(!list.length||st.stalls>=3)st.done=true;
+   let failed=false,gotAny=false;
+   for(let i=0;i<responses.length;i++){
+    const result=responses[i],page=pages[i];
+    if(result.status==='rejected'){failed=true;break}
+    const list=result.value;
+    if(list.length){gotAny=true;if(st.mode==='catalog')st.catalogFound=true}
+    const added=mergeArtistTracks(view,list);
+    const actualNew=added||list.some(t=>t.id&&!st.pageSeen.has(t.id));
+    list.forEach(t=>{if(t.id)st.pageSeen.add(t.id)});
+    st.stalls=actualNew?0:st.stalls+1;st.page=page+1;
+   }
+   // A catalog can be unsupported, or return an empty page zero on a one-based API.
+   if(st.mode==='catalog'&&!st.catalogFound&&!gotAny&&(failed||st.stalls>=2)){
+     st.mode='search';st.page=0;st.stalls=0;st.pageSeen.clear();st.failures=0;continue
+   }
+   if(!failed&&st.stalls>=3)st.done=true;
    renderArtistPage(view);
-   // Artist catalog entries can omit artwork. Resolve only exact song IDs, never substitute an unrelated artist image.
-   const missing=matches.filter(t=>!t.art&&t.saavnId&&!st.artChecked.has(t.saavnId)).slice(0,10);
-   if(missing.length){missing.forEach(t=>st.artChecked.add(t.saavnId));try{const ids=missing.map(t=>String(t.saavnId)),j=await saavnJson('/api/songs?ids='+encodeURIComponent(ids.join(',')));const details=providerList(j).map(mapSaavn);for(const t of missing){const d=details.find(x=>String(x.saavnId)===String(t.saavnId));if(d?.art){const stored=st.list.find(x=>x.id===t.id);if(stored)stored.art=d.art}}if(activeArtist===view)renderArtistPage(view)}catch(e){}}
-   if(!st.done)await waitArtist(550)
+   queueArtistArtwork(view,st.list.filter(t=>!t.art)); // Use the stored track objects, not duplicates.
+   if(failed){
+     st.failures++;if(st.failures>=3){st.error=true;renderArtistPage(view);
+       if(activeArtist===view&&view.autoRetries<3){const delay=[5000,12000,30000][view.autoRetries++];clearTimeout(view.retryTimer);view.retryTimer=setTimeout(()=>{if(activeArtist===view){st.failures=0;loadArtistPages(view)}},delay)}break}
+     await waitArtist(st.failures*500)
+   }else{st.failures=0;st.error=false;view.autoRetries=0}
+   if(!st.done)await waitArtist(120)
   }
  }finally{st.loading=false;if(activeArtist&&activeArtist!==view&&activeArtist.state===st&&!st.done&&!st.error)loadArtistPages(activeArtist)}
 }
+
 function playArtistSong(view,id){
  if(activeArtist!==view)return;const songs=artistSongs(view);const index=id?songs.findIndex(t=>t.id===id):0;if(!songs.length||index<0)return;
  queue=songs.slice();play(index);openSheet(); // Keep artist overlay and scroll position underneath the player.
@@ -1211,13 +1257,13 @@ function artistPage(name,providerId='',providedArt='',offline=false){
  const key=normRec(name);if(!key)return;
  const fromPlayer=$('#sheet').classList.contains('open')||!!activeArtist?.fromPlayer;
  const cacheKey=(providerId?'id:'+providerId:'name:'+key)+(offline?':offline':'');
- const state=artistCache.get(cacheKey)||{id:String(providerId||''),art:'',list:[],page:0,mode:'catalog',catalogFound:false,done:false,loading:false,failures:0,stalls:0,error:false,artChecked:new Set()};
- artistCache.set(cacheKey,state);state.art=artistImage(providedArt)||state.art;
+ const state=artistCache.get(cacheKey)||{id:String(providerId||''),art:'',list:[],page:0,mode:'catalog',catalogFound:false,done:false,loading:false,failures:0,stalls:0,error:false,artChecked:new Set(),artPending:[],artRunning:false,pageSeen:new Set()};
+ artistCache.set(cacheKey,state);state.art=artistImage(providedArt)||state.art;if(!state.id){const hit=[...searchArtists,...results.flatMap(t=>t.artistRefs||[])].find(a=>a.id&&normRec(a.name)===key);if(hit)state.id=String(hit.id)}
  if(activeArtist)clearTimeout(activeArtist.retryTimer);const view={name,key,state,offline,fromPlayer,songs:[],serial:++artistViewSerial,autoRetries:0,retryTimer:null};activeArtist=view;
  if($('#mod').classList.contains('on'))closeMod();$('#sheet').classList.remove('open');$('#q').blur();
  artistList.replaceChildren();artistScroll.scrollTop=0;$('#artist-portrait').dataset.url='';$('#artist-portrait').innerHTML='';
- artistOverlay.classList.add('on');document.documentElement.classList.add('artist-browsing');syncOverlayLock();renderArtistPage(view);
- if(!offline){const identity=getArtistIdentity(view);state.error=false;state.failures=0;if(state.id)loadArtistPages(view);else identity.finally(()=>{if(activeArtist===view)loadArtistPages(view)})}
+ artistOverlay.classList.add('on');document.documentElement.classList.add('artist-browsing');syncOverlayLock();if(!offline)mergeArtistTracks(view,[...results,...recs,...trend,...queue]);renderArtistPage(view);
+ if(!offline){state.error=false;state.failures=0;getArtistIdentity(view).finally(()=>{if(activeArtist===view&&!state.loading)loadArtistPages(view)});if(state.id)loadArtistPages(view);queueArtistArtwork(view,state.list)}
 }
 $('#artist-close').innerHTML=ic('x',22);$('#artist-close').onclick=()=>closeArtistPage();
 $('#artist-playall').innerHTML=ic('play',18)+' Play all';$('#artist-playall').onclick=()=>{if(activeArtist)playArtistSong(activeArtist)};
@@ -1271,7 +1317,7 @@ heartUpdate();
 window.musikyBack=function(){
  const on=id=>document.getElementById(id)?.classList.contains('on');
  if(on('mod')){discoveryId++;if(modalBack){const back=modalBack;modalBack=null;back()}else closeMod();return true}
- if($('#sheet').classList.contains('open')){$('#sheet').classList.remove('open');refreshArtistDownloads();return true}
+ if($('#sheet').classList.contains('open')){minimizePlayer();return true}
  if(on('artist-page')){closeArtistPage();return true}
  if(on('dd')){$('#dd').classList.remove('on');return true}
  if(on('srch')){closeSearch();return true}
