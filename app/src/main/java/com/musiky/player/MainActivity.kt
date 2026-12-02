@@ -52,6 +52,7 @@ class MainActivity : ComponentActivity() {
     private val audioPermission get() = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
     private val audioRequest = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) scanAudio() else sendImport(JSONArray(), "Permission not granted. You can still select files manually.")
+        offerUpdatePermission()
     }
     private val notificationRequest = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
     private val pickAudio = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -95,6 +96,18 @@ class MainActivity : ComponentActivity() {
             }
             sendImport(tracks, if (tracks.length() == 0) "No accessible audio in this folder" else "")
         }.start()
+    }
+    private fun offerUpdatePermission() {
+        val p = getSharedPreferences("app_updates", MODE_PRIVATE)
+        if (p.getBoolean("permission_offered", false)) return
+        p.edit().putBoolean("permission_offered", true).apply()
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            AlertDialog.Builder(this).setTitle("Update notifications")
+                .setMessage("Allow MUSIKY to notify you when a new version is available. No account is needed.")
+                .setNegativeButton("Not now", null)
+                .setPositiveButton("Allow") { _, _ -> notificationRequest.launch(Manifest.permission.POST_NOTIFICATIONS) }
+                .show()
+        }
     }
     private fun isAudioName(name: String) = name.substringAfterLast('.', "").lowercase() in setOf("mp3","m4a","aac","wav","ogg","opus","flac","weba","webm","amr","wma")
     private fun documentTrack(uri: Uri, folder: String): JSONObject? {
@@ -291,7 +304,7 @@ class MainActivity : ComponentActivity() {
 
     inner class PlaybackBridge {
         @JavascriptInterface fun scanLibrary() { handler.post {
-            if (checkSelfPermission(audioPermission) == PackageManager.PERMISSION_GRANTED) scanAudio()
+            if (checkSelfPermission(audioPermission) == PackageManager.PERMISSION_GRANTED) { scanAudio(); offerUpdatePermission() }
             else audioRequest.launch(audioPermission)
         } }
         @JavascriptInterface fun importAudio() { handler.post {
